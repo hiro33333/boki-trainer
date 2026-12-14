@@ -379,6 +379,7 @@
       <div class="progress thin"><div style="width:${(s.idx / s.list.length) * 100}%"></div></div>
       <div class="card question">
         ${questionHead(q, `${s.idx + 1} / ${s.list.length}`)}
+        ${detailHtml(q, s.detailOpen)}
         <div class="answer-area">${inputHtml(q, s.ans, s.answered)}</div>
         ${s.answered ? feedbackHtml(q, s.ans, s.ok) : ''}
         <div class="btn-row">
@@ -400,6 +401,45 @@
     render();
     const fb = $app.querySelector('.feedback');
     if (fb) fb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  // ---------- 詳細解説（分野別学習・苦手復習の問題文の下） ----------
+  function kindOf(a) {
+    return Object.keys(ACCOUNT_KIND).find((k) => ACCOUNT_KIND[k].includes(a)) || null;
+  }
+  function lineMeaning(a, side) {
+    if (ACCOUNT_NOTE[a]) return ACCOUNT_NOTE[a];
+    const dr = side === 'd';
+    return {
+      資産: dr ? '資産の増加' : '資産の減少',
+      負債: dr ? '負債の減少' : '負債の増加',
+      純資産: dr ? '純資産の減少' : '純資産の増加',
+      収益: dr ? '収益の取消し（減少）' : '収益の発生',
+      費用: dr ? '費用の発生' : '費用の取消し（減少）',
+      評価: dr ? '資産のマイナス項目（評価勘定）の減少' : '資産のマイナス項目（評価勘定）の増加',
+      原価: dr ? '原価の発生（集計）' : '原価の振替',
+    }[kindOf(a)] || '';
+  }
+  function detailHtml(q, open) {
+    const cat = catsOf(q.grade).find((c) => c.id === q.cat);
+    const why = (lines, side) => lines.map(([a, m]) => `<li>
+        <span class="side side-${side}">${side === 'd' ? '借方' : '貸方'}</span>
+        <span class="why-acc"><b>${esc(a)}</b> ${fmt(m)}</span>
+        <span class="why-mean">${esc(lineMeaning(a, side))}</span>
+      </li>`).join('');
+    return `<details class="detail-box" ${open ? 'open' : ''}>
+        <summary><h4>詳細解説<span>（正解を含みます）</span></h4></summary>
+        <div class="detail-body">
+          <h5>正解</h5>${correctAnswerHtml(q)}
+          ${q.type === 'journal' ? `<h5>仕訳の読み方</h5>
+            <ul class="why">${why(q.debit, 'd')}${why(q.credit, 'c')}</ul>
+            <p class="rule">資産・費用は借方（左）で増え、負債・純資産・収益は貸方（右）で増えます。</p>` : ''}
+          <h5>解説</h5><p>${nl(q.exp)}</p>
+          ${q.hint ? `<h5>考え方</h5><p>${nl(q.hint)}</p>` : ''}
+          <h5>分野の要点（${esc(cat.name)}）</h5>
+          <ul class="detail-points">${cat.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
+        </div>
+      </details>`;
   }
 
   // ---------- ヒント（ヒントあり模擬テスト用） ----------
@@ -629,6 +669,7 @@
   // ヒントをたたんだ・ひらいた状態を覚えておく（問題を移動して戻っても保つ）
   $app.addEventListener('toggle', (e) => {
     const d = e.target;
+    if (d.classList && d.classList.contains('detail-box') && session) { session.detailOpen = d.open; return; }
     if (!d.classList || !d.classList.contains('hint-box') || !session || !session.hintClosed) return;
     const i = Number(d.dataset.hint);
     const list = session.hintClosed[session.idx].filter((x) => x !== i);
@@ -666,7 +707,7 @@
       }
       case 'submit': submitPractice(false); break;
       case 'skip': submitPractice(true); break;
-      case 'next': Object.assign(session, { idx: session.idx + 1, ans: null, answered: false, ok: false }); render(); window.scrollTo(0, 0); break;
+      case 'next': Object.assign(session, { idx: session.idx + 1, ans: null, answered: false, ok: false, detailOpen: false }); render(); window.scrollTo(0, 0); break;
       case 'retry': startPractice(session.list, session.title, session.isReview); break;
       case 'quit': ask('練習を終了しますか？（ここまでの解答は記録されています）', '終了する').then((y) => { if (y) go(session.isReview ? 'home' : 'cats'); }); break;
       case 'startTest': startTest(); break;
