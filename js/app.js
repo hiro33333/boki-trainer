@@ -39,6 +39,7 @@
   let lastRemote = '';
 
   function pushRemote() {
+    gistSchedule();
     if (!sync.db || !sync.ready) return;
     if (sync.busy) { sync.again = true; return; }
     const body = docJson();
@@ -55,10 +56,7 @@
     if (snap.exists) { try { remote = JSON.parse(snap.data().json); } catch (e) { remote = null; } }
     if (remote) {
       lastRemote = snap.data().json;
-      data.resetAt = Math.max(data.resetAt || 0, remote.resetAt || 0);
-      data.stats = mergeStats(data.stats, remote.stats, data.resetAt);
-      data.history = mergeHistory(data.history, remote.history, data.resetAt);
-      saveLocal();
+      mergeIn(remote);
     }
     if (!(snap.metadata && snap.metadata.fromCache)) {
       sync.ready = true;
@@ -69,12 +67,20 @@
     if (['home', 'cats', 'points', 'history'].includes(state.view)) render();
   }
 
+  function mergeIn(remote) {
+    data.resetAt = Math.max(data.resetAt || 0, remote.resetAt || 0);
+    data.stats = mergeStats(data.stats, remote.stats, data.resetAt);
+    data.history = mergeHistory(data.history, remote.history, data.resetAt);
+    saveLocal();
+  }
+
   function setSyncState(s) {
     sync.state = s;
     const el = document.getElementById('sync-note');
     if (!el) return;
+    if (gist.token && !sync.db) { el.textContent = gistText(); return; }
     el.textContent = {
-      local: '学習データはこのブラウザ内に保存されます。',
+      local: '学習データはこのブラウザ内に保存されます（成績画面で、ほかの端末との共有を設定できます）。',
       loading: '学習データを読み込んでいます…',
       synced: '学習データはあなたのアカウントに保存され、PCとスマホで共有されます。',
       error: 'アカウントへの保存に失敗しました。このブラウザ内には保存されています。',
@@ -98,6 +104,100 @@
       );
     } catch (e) { setSyncState('error'); }
   }
+
+  // --- GitHub Gist への同期（GitHub Pages 版で、PC・iPhone・iPad の成績を共有する） ---
+  // 各端末に同じトークン（gist 権限のみ）を貼ると、アカウントの非公開 Gist 1つに学習データを保存して統合する。
+  const GIST_KEY = 'boki.gist';
+  const GIST_FILE = 'boki-trainer-progress.json';
+  const gist = Object.assign({ token: '', id: '' }, local.get(GIST_KEY, {}));
+  const gs = { state: gist.token ? 'pending' : 'off', at: 0, busy: false, again: false, timer: null };
+  const viewsSafe = ['home', 'cats', 'points', 'history']; // 描き直しても入力が消えない画面
+
+  function gistApi(path, opt) {
+    opt = opt || {};
+    const headers = { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + gist.token };
+    if (opt.body) headers['Content-Type'] = 'application/json';
+    return fetch('https://api.github.com' + path, Object.assign({}, opt, { headers, cache: 'no-store' })).then((r) => {
+      if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+      return r.json();
+    });
+  }
+  // アカウントの Gist から学習データのファイルを探す（なければ作る）
+  async function gistFind() {
+    for (let page = 1; page <= 10; page++) {
+      const list = await gistApi('/gists?per_page=100&page=' + page);
+      const hit = list.find((g) => g.files && g.files[GIST_FILE]);
+      if (hit) return hit.id;
+      if (list.length < 100) break;
+    }
+    const made = await gistApi('/gists', { method: 'POST', body: JSON.stringify({
+      description: '簿記トレーナーの学習データ（アプリが自動で更新します）', public: false,
+      files: { [GIST_FILE]: { content: docJson() } } }) });
+    return made.id;
+  }
+  async function gistRead() {
+    const g = await gistApi('/gists/' + gist.id);
+    const f = g.files && g.files[GIST_FILE];
+    if (!f) return null;
+    const text = f.truncated ? await fetch(f.raw_url, { cache: 'no-store' }).then((r) => r.text()) : f.content;
+    try { return { text, data: JSON.parse(text) }; } catch (e) { return null; }
+  }
+  // 取得 → 統合 → 変わっていれば書き戻す
+  async function gistSync() {
+    if (!gist.token) return;
+    if (gs.busy) { gs.again = true; return; }
+    clearTimeout(gs.timer);
+    gs.busy = true; gistSet('syncing');
+    try {
+      if (!gist.id) { gist.id = await gistFind(); local.set(GIST_KEY, gist); }
+      let remote;
+      try { remote = await gistRead(); } catch (e) {
+        if (e.status !== 404) throw e; // Gist が消されていたら探し直す
+        gist.id = await gistFind(); local.set(GIST_KEY, gist); remote = await gistRead();
+      }
+      const before = docJson();
+      if (remote) mergeIn(remote.data);
+      const body = docJson();
+      if (!remote || remote.text !== body) {
+        await gistApi('/gists/' + gist.id, { method: 'PATCH', body: JSON.stringify({ files: { [GIST_FILE]: { content: body } } }) });
+      }
+      gs.at = Date.now();
+      gistSet('ok');
+      if (body !== before && viewsSafe.includes(state.view)) render();
+    } catch (e) {
+      gistSet(e.status === 401 ? 'auth' : 'error');
+    }
+    gs.busy = false;
+    if (gs.again) { gs.again = false; gistSync(); }
+  }
+  function gistSchedule() { // 解答のたびに呼ばれる。続けて解いたときはまとめて送る
+    if (!gist.token) return;
+    clearTimeout(gs.timer);
+    gs.timer = setTimeout(gistSync, 2500);
+    if (gs.state !== 'syncing') gistSet('pending');
+  }
+  function gistText() {
+    const hm = (t) => { const d = new Date(t); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    return {
+      off: '同期していません（この端末のブラウザ内にだけ保存）。',
+      pending: 'GitHub と同期を待っています…',
+      syncing: 'GitHub と同期しています…',
+      ok: `GitHub と同期済み（${gs.at ? hm(gs.at) : ''}）。ほかの端末と成績を共有しています。`,
+      auth: 'GitHub と同期できません。トークンが無効か期限切れです（成績画面で設定し直してください）。',
+      error: 'GitHub と同期できませんでした（通信エラー）。このブラウザ内には保存されています。',
+    }[gs.state];
+  }
+  function gistSet(st) {
+    gs.state = st;
+    const el = document.getElementById('gist-status');
+    if (el) { el.textContent = gistText(); el.className = 'gist-' + st; }
+    setSyncState(sync.state);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!gist.token) return;
+    if (document.visibilityState === 'hidden') { if (gs.state === 'pending') gistSync(); } // 閉じる前に送る
+    else if (Date.now() - gs.at > 20000) gistSync(); // 戻ってきたらほかの端末の記録を取り込む
+  });
 
   // ---------- ユーティリティ ----------
   const $app = document.getElementById('app');
@@ -1044,7 +1144,28 @@
         <h3>模擬テストの履歴</h3>
         ${hist.length ? `<table class="simple"><tr><th>日時</th><th>得点</th><th>正解</th><th>所要時間</th></tr>${hist.map((h) => `<tr><td>${d(h.date)}</td><td class="num ${h.score >= 70 ? 'pass-t' : ''}">${h.score}点</td><td class="num">${h.correct}/${h.total}</td><td class="num">${Math.floor(h.sec / 60)}分${h.sec % 60}秒</td></tr>`).join('')}</table>` : '<p class="muted">まだ受けていません。</p>'}
       </div>
+      ${gistCardHtml()}
       <div class="center"><button class="link danger" data-act="reset">学習データをすべて消去する</button></div>`;
+  }
+  function gistCardHtml() {
+    const head = '<h3>ほかの端末と成績を共有（GitHub）</h3>';
+    if (gist.token) {
+      return `<div class="card gist-card">${head}
+        <p id="gist-status" class="gist-${gs.state}">${esc(gistText())}</p>
+        <p class="muted small">ほかの端末でも同じトークンを貼り付けると、正答率・苦手リスト・テスト履歴が共有されます。解答のたびに自動で保存し、アプリを開いたときに取り込みます。</p>
+        <div class="btn-row left"><button class="btn small" data-act="gistNow">今すぐ同期</button><button class="btn ghost small" data-act="gistOff">この端末の同期をやめる</button></div>
+      </div>`;
+    }
+    return `<div class="card gist-card">${head}
+      <p class="muted">PC・iPhone・iPad で、正答率・苦手リスト・テスト履歴を共有できます（GitHub アカウントを使います）。</p>
+      <ol class="steps">
+        <li><a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=boki-trainer" target="_blank" rel="noopener">GitHub のトークン作成ページ</a>を開き、「gist」だけにチェックが入っていることを確かめ、有効期限（Expiration）を選んで「Generate token」を押します。</li>
+        <li>表示されたトークン（ghp_ で始まる文字列）をコピーして、下に貼り付けて「接続」を押します。トークンはこのとき1回しか表示されないので、ほかの端末用にメモしておいてください。</li>
+        <li>ほかの端末でも同じトークンを貼り付けると、同じデータを共有します。</li>
+      </ol>
+      <div class="gist-form"><input id="gist-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ghp_…"><button class="btn small" data-act="gistOn">接続</button></div>
+      <p class="muted small">学習データは、あなたの GitHub アカウントの非公開（secret）Gist「${GIST_FILE}」に保存されます。トークンはこの端末のブラウザ内にだけ保存されます。</p>
+    </div>`;
   }
 
   // ---------- 確認ダイアログ（alert/confirm は埋め込み表示で使えないため自前） ----------
@@ -1168,6 +1289,30 @@
         break;
       }
       case 'abort': ask('テストを中断しますか？（解答は記録されません）', '中断する').then((y) => { if (y && session && session.kind === 'test') { session = null; go('home'); } }); break;
+      case 'gistOn': {
+        const t = ($app.querySelector('#gist-token') || {}).value;
+        if (!t || !t.trim()) return;
+        Object.assign(gist, { token: t.trim(), id: '' });
+        local.set(GIST_KEY, gist);
+        gs.at = 0;
+        render();
+        gistSync().then(() => {
+          if (gs.state === 'auth') {
+            Object.assign(gist, { token: '', id: '' }); local.set(GIST_KEY, gist); gs.state = 'off'; render();
+            ask('トークンが正しくないか、gist の権限がありません。作り直して貼り付けてください。', 'OK', null);
+          } else render();
+        });
+        break;
+      }
+      case 'gistNow': gistSync(); break;
+      case 'gistOff':
+        ask('この端末での同期をやめますか？（この端末と GitHub 上のデータは消えません）', 'やめる').then((y) => {
+          if (!y) return;
+          clearTimeout(gs.timer);
+          Object.assign(gist, { token: '', id: '' }); local.set(GIST_KEY, gist); gs.state = 'off';
+          setSyncState(sync.state); render();
+        });
+        break;
       case 'reset':
         ask('すべての学習データ（成績・苦手リスト・テスト履歴）を消去します。よろしいですか？', '消去する').then((y) => {
           if (!y) return;
@@ -1244,4 +1389,5 @@
   render();
   setSyncState('local');
   startSync();
+  if (gist.token) gistSync();
 })();

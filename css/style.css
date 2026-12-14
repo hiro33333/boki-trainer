@@ -503,3 +503,13 @@ main.inner:has(.tools) { padding-bottom: 90px; }
   table.je.result td { padding: 5px 6px; font-size: 13px; }
   table.je.result th { font-size: 12px; padding: 4px; }
 }
+
+/* ---------- 端末間の同期（GitHub Gist） ---------- */
+.gist-card ol.steps { padding-left: 1.4em; margin: 8px 0 12px; font-size: 14px; line-height: 1.7; }
+.gist-card ol.steps li + li { margin-top: 4px; }
+.gist-form { display: flex; gap: 8px; }
+.gist-form input { flex: 1 1 auto; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 16px; font-family: inherit; }
+.btn-row.left { justify-content: flex-start; margin-top: 12px; }
+#gist-status { font-weight: 600; }
+#gist-status.gist-ok { color: #1e7a3c; }
+#gist-status.gist-auth, #gist-status.gist-error { color: #b3261e; }
