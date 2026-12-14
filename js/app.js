@@ -834,12 +834,13 @@
 
   // ----- 電卓・メモの大きさ（倍率ボタン、5%刻み） -----
   // 電卓は全体を拡大縮小、メモはキーボード入力の文字だけ（手書きは対象外）。
+  // 試算表・整理事項（ref）は中身の表・文章を拡大縮小（2つで同じ倍率。iPad・PC の右の列だけ）。
   // スマホ・iPad のメモは 100% 未満にすると入力時に画面が勝手に拡大されるので 100% から
-  const ZOOM_MIN = { calc: 50, memo: touchFirst ? 100 : 50 }, ZOOM_MAX = 200;
-  const zoom = Object.assign({ calc: 100, memo: 100 }, local.get('boki.zoom', {}));
+  const ZOOM_MIN = { calc: 50, memo: touchFirst ? 100 : 50, ref: 50 }, ZOOM_MAX = 200;
+  const zoom = Object.assign({ calc: 100, memo: 100, ref: 100 }, local.get('boki.zoom', {}));
   zoom.memo = Math.max(zoom.memo, ZOOM_MIN.memo);
   // 倍率は <html> に CSS 変数で入れる（電卓の幅に合わせて問題欄の右の余白も変えるため）
-  const zoomVars = () => { ['calc', 'memo'].forEach((n) => document.documentElement.style.setProperty('--' + n + '-z', String(zoom[n] / 100))); };
+  const zoomVars = () => { ['calc', 'memo', 'ref'].forEach((n) => document.documentElement.style.setProperty('--' + n + '-z', String(zoom[n] / 100))); };
   zoomVars();
   const zoomHtml = (name, label) => `<span class="zoom" data-zoom-box="${name}" role="group" aria-label="${label}の大きさ">
       <button type="button" data-zoom="${name}:-5" aria-label="${label}を小さく">−</button><button type="button" class="zoom-v" data-zoom="${name}:0" aria-label="${label}の大きさを100%に戻す">${zoom[name]}%</button><button type="button" data-zoom="${name}:5" aria-label="${label}を大きく">＋</button></span>`;
@@ -1075,7 +1076,7 @@
   }
   function refHtml(p) {
     return `<section class="tool ref-tool ref-${p.key}" aria-label="${esc(p.name)}">
-        <div class="tool-head" data-tool="${p.key}" role="button" tabindex="0"><h4><span class="nm-long">${esc(p.name)}</span><span class="nm-short">${esc(p.fab)}</span></h4><span class="tool-tg"></span></div>
+        <div class="tool-head" data-tool="${p.key}" role="button" tabindex="0"><h4><span class="nm-long">${esc(p.name)}</span><span class="nm-short">${esc(p.fab)}</span></h4>${zoomHtml('ref', '資料')}<span class="tool-tg"></span></div>
         <div class="tool-body ref-body${p.key === 'given' && p.name !== '問題の資料' ? ' one' : ''}">${p.html}</div>
       </section>`;
   }

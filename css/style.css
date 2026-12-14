@@ -419,7 +419,7 @@ main.inner:has(.tools) { padding-bottom: 90px; }
 .zoom .zoom-v { font-size: 12px; min-width: 46px; padding: 3px 4px; font-variant-numeric: tabular-nums; }
 .zoom[hidden] { display: none; }
 .memo-actions .zoom { margin-right: auto; }
-.calc-tool .tool-head .zoom { margin-left: 4px; }
+.calc-tool .tool-head .zoom, .ref-tool .tool-head .zoom { margin-left: 4px; }
 /* スマホでキーボードを出したとき（JS が .kb を付ける）：見えている範囲にメモを収め、［全部消す］まで見えるようにする */
 .tools.kb { top: var(--kb-top, 8px); bottom: auto; }
 .tools.kb .fab-row { display: none; }
@@ -449,6 +449,8 @@ main.inner:has(.tools) { padding-bottom: 90px; }
   .ref-tool .tool-head { margin-bottom: 0; border-bottom: 0; background: inherit; border-radius: 10px 10px 0 0; }
   .tools.given-on .ref-given .tool-head, .tools.notes-on .ref-notes .tool-head { margin-bottom: 8px; border-bottom: 1px solid #ece6f8; background: #fff; }
   .ref-tool table.sheet.given { max-width: none; }
+  .tools .ref-body > * { zoom: var(--ref-z, 1); }
+  .tools:not(.given-on) .ref-given .zoom, .tools:not(.notes-on) .ref-notes .zoom { display: none; }
   .tools:not(.given-on) .ref-given, .tools:not(.notes-on) .ref-notes { align-self: flex-end; width: auto; background: #f7f5fc; }
   .tools:not(.given-on) .ref-given .tool-body, .tools:not(.notes-on) .ref-notes .tool-body { display: none; }
   .tools:not(.given-on) .ref-given .tool-tg::after, .tools:not(.notes-on) .ref-notes .tool-tg::after { content: "◀ 表示"; }
