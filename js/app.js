@@ -763,21 +763,34 @@
     const t = document.getElementById('tools');
     if (!t) return;
     const st = toolOpen[toolSide() ? 'side' : 'phone'];
+    floatSync();
     // 開いていても、この問題にない道具（試算表のない問題の［試算表］など）は開いていない扱いにする
     const on = (k) => !!st[k] && !!t.querySelector(`.tool-head[data-tool="${k}"]`);
     const names = ['calc', 'memo', 'given', 'notes'];
     names.forEach((k) => t.classList.toggle(k + '-on', on(k)));
     // iPad・PC：右の列から外してウィンドウにした道具（開いているときだけ。閉じると右の列のつまみに戻る）
     const fl = (k) => canFloat() && on(k) && !!toolFloat[k];
+    // 横向きの画面（iPad 横・PC）：試算表は最初から左に置く（動かすまで。整理事項などは右の列）
+    const sl = (k) => canFloat() && k === 'given' && landMq.matches && on(k) && !toolFloat[k];
     names.forEach((k) => {
       const el = toolEl(t, k);
       if (!el) return;
       el.classList.toggle('float', fl(k));
+      el.classList.toggle('slot-l', sl(k));
       if (fl(k)) { floatClamp(toolFloat[k]); floatPlace(el, toolFloat[k], k); }
       else ['left', 'top', 'width', 'height', 'maxHeight', 'zIndex'].forEach((p) => { el.style[p] = ''; });
     });
     // any-on：右の列に開いている道具がある（問題欄の右に列の幅を空ける）
-    t.classList.toggle('any-on', names.some((k) => on(k) && !fl(k)));
+    const anyOn = names.some((k) => on(k) && !fl(k) && !sl(k));
+    t.classList.toggle('any-on', anyOn);
+    // 左の試算表のぶん、問題欄の左も空ける（問題欄が狭くなりすぎるときは空けずに重ねる）
+    let leftRes = false;
+    if (sl('given')) {
+      const lw = toolEl(t, 'given').offsetWidth;
+      document.documentElement.style.setProperty('--lw', lw + 'px');
+      leftRes = window.innerWidth - (lw + 32) - (anyOn ? t.offsetWidth + 32 : 80) >= 440;
+    }
+    t.classList.toggle('left-res', leftRes);
     t.classList.toggle('has-float', canFloat() && Object.keys(toolFloat).length > 0);
     t.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-expanded', String(!!st[b.dataset.tool])));
     memoFitHeight();
@@ -809,12 +822,12 @@
     toolsApply();
     // iPad・PC：右の列の下のほうにある試算表・整理事項を開いたら、列をスクロールして見えるようにする
     const t = document.getElementById('tools'), el = t && t.querySelector('.ref-' + name);
-    if (side && st[name] && el && !el.classList.contains('float')) {
+    if (side && st[name] && el && !el.classList.contains('float') && !el.classList.contains('slot-l')) {
       const top = el.offsetTop - t.offsetTop;
       t.scrollTop = Math.min(top, Math.max(t.scrollTop, top + el.offsetHeight - t.clientHeight));
     }
     const w = t && toolEl(t, name);
-    if (w && w.classList.contains('float')) w.style.zIndex = ++floatZ; // 開いたウィンドウをいちばん手前に
+    if (w && (w.classList.contains('float') || w.classList.contains('slot-l'))) w.style.zIndex = ++floatZ; // 開いたウィンドウをいちばん手前に
   }
   window.addEventListener('resize', () => { toolsApply(); memoDraw(); });
 
@@ -824,7 +837,15 @@
   // iPad（指）は動かすだけ（端のつまみは出さない。大きさは右の列にあったときのまま）
   const floatMq = window.matchMedia('(min-width: 641px) and (min-height: 560px) and (pointer: fine)'); // 大きさを変えられる画面
   const canFloat = () => toolsMq.matches;
-  let toolFloat = local.get('boki.toolsFloat', {}) || {};
+  // 位置と大きさは画面の向き（縦 p／横 l）ごとに覚える（iPad を回したとき、それぞれの置き方に戻る）
+  const landMq = window.matchMedia('(orientation: landscape)');
+  let floatAll = local.get('boki.toolsFloat', {}) || {};
+  if (!floatAll.p && !floatAll.l) floatAll = Object.keys(floatAll).length ? { l: floatAll } : {}; // 前の形（向きなし）は横向きとして使う
+  let floatO = '', toolFloat = {};
+  function floatSync() {
+    const o = landMq.matches ? 'l' : 'p';
+    if (o !== floatO) { floatO = o; toolFloat = floatAll[o] || (floatAll[o] = {}); }
+  }
   let floatZ = 40, fdrag = null, fdragAt = 0, fdragK = '';
   const toolEl = (t, k) => { const h = t.querySelector(`.tool-head[data-tool="${k}"]`); return h && h.closest('.tool'); };
   const FLOAT_MIN = { w: 220, h: 140 };
@@ -861,7 +882,7 @@
     if (!canFloat() || e.button !== 0) return;
     const tool = e.target.closest && e.target.closest('#tools .tool');
     if (!tool) return;
-    if (tool.classList.contains('float')) tool.style.zIndex = ++floatZ; // 触ったウィンドウを手前に
+    if (tool.classList.contains('float') || tool.classList.contains('slot-l')) tool.style.zIndex = ++floatZ; // 触ったウィンドウを手前に
     const k = tool.querySelector('.tool-head').dataset.tool;
     const rs = floatMq.matches && e.target.closest('.rs'), head = e.target.closest('.tool-head');
     // 隠しているつまみ・見出しのボタンや［閉じる］は動かさない（クリックとして扱う）
@@ -878,7 +899,7 @@
       if (Math.abs(dx) + Math.abs(dy) < d.slop) return; // 少し動かしただけならクリック（開閉）のまま
       d.moved = true;
       try { d.el.setPointerCapture(d.pid); } catch (err) { /* 取れなくても動く */ }
-      if (!toolFloat[d.k]) { // 右の列から外す（今の位置・大きさのまま）
+      if (!toolFloat[d.k]) { // 右の列（横向きの試算表は左の置き場所）から外す（今の位置・大きさのまま）
         toolFloat[d.k] = d.k === 'calc' ? { x: d.o.x, y: d.o.y } : { x: d.o.x, y: d.o.y, w: d.o.w, h: d.o.h };
         toolsApply();
       }
@@ -907,21 +928,21 @@
     fdrag = null;
     if (!d || !d.moved) return;
     document.body.classList.remove('tool-dragging', 'drag-move', 'drag-rs-' + d.mode);
-    local.set('boki.toolsFloat', toolFloat);
+    local.set('boki.toolsFloat', floatAll);
     fdragAt = Date.now(); fdragK = d.k; // ドラッグの終わりのクリック（タップ）で、動かした道具を開閉しない
     toolsApply();
   }
   $app.addEventListener('pointerup', fdragEnd);
   $app.addEventListener('pointercancel', fdragEnd);
   function floatReset(k) {
-    if (k) delete toolFloat[k]; else toolFloat = {};
-    local.set('boki.toolsFloat', toolFloat);
+    if (k) delete toolFloat[k]; else { floatAll = {}; floatO = ''; floatSync(); }
+    local.set('boki.toolsFloat', floatAll);
     toolsApply();
   }
   // 端をつかんで大きさを変える場所（PC で開いている道具だけ CSS で出す。iPad は出さない）
   // ウィンドウの見出しの［右に戻す］（ウィンドウにしているときだけ CSS で出す）
-  // iPad の試算表・整理事項は文字なしの U ターンの印（CSS で切り替える）
-  const dockHtml = (k) => `<button type="button" class="dock-btn" data-dock="${k}" title="右の列に戻す" aria-label="右の列に戻す"><span class="dock-tx">右に戻す</span><svg class="dock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>`;
+  // ウィンドウの［元に戻す］（右の列、横向きの試算表は左の置き場所へ）。iPad の試算表・整理事項は文字なしの U ターンの印（CSS で切り替える）
+  const dockHtml = (k) => `<button type="button" class="dock-btn" data-dock="${k}" title="元の場所に戻す" aria-label="元の場所に戻す"><span class="dock-tx">元に戻す</span><svg class="dock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>`;
   const rsHtml = () => ['e', 'w', 's', 'se', 'sw'].map((m) => `<span class="rs rs-${m}" data-rs="${m}" aria-hidden="true"></span>`).join('');
   // スマホでメモにキーボード入力するとき：キーボードで画面の下が隠れるので、
   // 見えている範囲（visualViewport）にメモを収めて［全部消す］まで見えるようにする
@@ -948,7 +969,7 @@
   $app.addEventListener('mousedown', (e) => {
     if (e.target.closest && e.target.closest('#tools .memo-actions button, #tools .seg-mini button, #tools .zoom button') && document.activeElement && document.activeElement.id === 'memo-text') e.preventDefault();
   });
-  if (toolsMq.addEventListener) toolsMq.addEventListener('change', toolsApply); else if (toolsMq.addListener) toolsMq.addListener(toolsApply);
+  [toolsMq, landMq].forEach((mq) => { if (mq.addEventListener) mq.addEventListener('change', toolsApply); else if (mq.addListener) mq.addListener(toolsApply); });
 
   // ----- メモ（手書き／キーボード） -----
   const touchFirst = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
