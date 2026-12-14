@@ -1,0 +1,653 @@
+(() => {
+  'use strict';
+
+  // ---------- 保存 ----------
+  // 端末内（localStorage）に保存し、claude.ai 上ではアカウントの db にも同期する。
+  // 苦手リストは「直近の解答が不正解」の問題として stats から求める。
+  const KEYS = { stats: 'boki.stats', history: 'boki.history', grade: 'boki.grade', resetAt: 'boki.resetAt' };
+  const local = {
+    get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 保存できない環境 */ } },
+  };
+  const data = {
+    stats: local.get(KEYS.stats, {}),
+    history: local.get(KEYS.history, []),
+    resetAt: local.get(KEYS.resetAt, 0),
+  };
+
+  function mergeStats(a, b, resetAt) {
+    const r = {};
+    [a, b].forEach((src) => Object.keys(src || {}).forEach((k) => {
+      const v = src[k];
+      if (!v || (v.t || 0) <= resetAt) return;
+      if (!r[k] || (v.t || 0) > (r[k].t || 0)) r[k] = v;
+    }));
+    return r;
+  }
+  function mergeHistory(a, b, resetAt) {
+    const m = new Map();
+    (a || []).concat(b || []).forEach((h) => { if (h && h.date > resetAt) m.set(h.date + '-' + h.grade, h); });
+    return [...m.values()].sort((x, y) => x.date - y.date).slice(-100);
+  }
+  function saveLocal() {
+    local.set(KEYS.stats, data.stats); local.set(KEYS.history, data.history); local.set(KEYS.resetAt, data.resetAt);
+  }
+
+  // --- アカウントへの同期（claude.ai 上で開いたときだけ動く） ---
+  const sync = { db: null, base: '', ready: false, busy: false, again: false, state: 'local' };
+  const docJson = () => JSON.stringify({ stats: data.stats, history: data.history, resetAt: data.resetAt });
+  let lastRemote = '';
+
+  function pushRemote() {
+    if (!sync.db || !sync.ready) return;
+    if (sync.busy) { sync.again = true; return; }
+    const body = docJson();
+    if (body === lastRemote) return;
+    sync.busy = true;
+    sync.db.doc(sync.base + 'progress').set({ json: body, t: Date.now() })
+      .then(() => { lastRemote = body; setSyncState('synced'); })
+      .catch(() => setSyncState('error'))
+      .then(() => { sync.busy = false; if (sync.again) { sync.again = false; pushRemote(); } });
+  }
+
+  function applyRemote(snap) {
+    let remote = null;
+    if (snap.exists) { try { remote = JSON.parse(snap.data().json); } catch (e) { remote = null; } }
+    if (remote) {
+      lastRemote = snap.data().json;
+      data.resetAt = Math.max(data.resetAt || 0, remote.resetAt || 0);
+      data.stats = mergeStats(data.stats, remote.stats, data.resetAt);
+      data.history = mergeHistory(data.history, remote.history, data.resetAt);
+      saveLocal();
+    }
+    if (!(snap.metadata && snap.metadata.fromCache)) {
+      sync.ready = true;
+      setSyncState('synced');
+      pushRemote(); // 端末側にしかない記録があれば送る
+    }
+    // 解答中の画面は入力が消えるので描き直さない
+    if (['home', 'cats', 'points', 'history'].includes(state.view)) render();
+  }
+
+  function setSyncState(s) {
+    sync.state = s;
+    const el = document.getElementById('sync-note');
+    if (!el) return;
+    el.textContent = {
+      local: '学習データはこのブラウザ内に保存されます。',
+      loading: '学習データを読み込んでいます…',
+      synced: '学習データはあなたのアカウントに保存され、PCとスマホで共有されます。',
+      error: 'アカウントへの保存に失敗しました。このブラウザ内には保存されています。',
+    }[s];
+  }
+
+  async function startSync() {
+    if (!window.claude || typeof window.claude.use !== 'function') return;
+    try {
+      const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+      if (!db || !user) return;
+      const id = await user.id();
+      if (!id) return;
+      sync.db = db;
+      sync.base = 'data/users/' + id + '/';
+      setSyncState('loading');
+      const timer = setTimeout(() => { if (!sync.ready) setSyncState('error'); }, 10000);
+      db.doc(sync.base + 'progress').onSnapshot(
+        (snap) => { clearTimeout(timer); applyRemote(snap); },
+        () => { clearTimeout(timer); setSyncState('error'); }
+      );
+    } catch (e) { setSyncState('error'); }
+  }
+
+  // ---------- ユーティリティ ----------
+  const $app = document.getElementById('app');
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const nl = (s) => esc(s).replace(/\n/g, '<br>');
+  const fmt = (n) => Number(n).toLocaleString('ja-JP');
+  const parseNum = (s) => {
+    const t = String(s == null ? '' : s).replace(/[,，¥￥円\s]/g, '').replace(/[０-９．]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+    if (t === '' || isNaN(Number(t))) return null;
+    return Number(t);
+  };
+  const shuffle = (arr) => {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  };
+  const catsOf = (g) => CATEGORIES[g];
+  const catName = (g, id) => (catsOf(g).find((c) => c.id === id) || {}).name || id;
+  const typeLabel = { journal: '仕訳', choice: '選択', number: '計算' };
+
+  // ---------- 状態 ----------
+  let state = { grade: local.get(KEYS.grade, 3), view: 'home' };
+  let session = null; // 練習・テスト中のデータ
+  let timerId = null;
+  const choiceCache = {}; // 仕訳問題の勘定科目選択肢（問題ごとに固定）
+
+  function go(view, extra) {
+    if (timerId && view !== 'test') { clearInterval(timerId); timerId = null; }
+    state = Object.assign({}, state, { view }, extra || {});
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  // ---------- 成績データ ----------
+  function recordResult(q, ok) {
+    const prev = data.stats[q.id] || { a: 0, c: 0 };
+    data.stats = Object.assign({}, data.stats, {
+      [q.id]: { a: prev.a + 1, c: prev.c + (ok ? 1 : 0), last: ok, t: Math.max(Date.now(), (prev.t || 0) + 1) },
+    });
+    saveLocal();
+    pushRemote();
+  }
+  const wrongList = (g) => QUESTIONS.filter((q) => q.grade === g && data.stats[q.id] && data.stats[q.id].last === false);
+  function gradeSummary(g) {
+    const stats = data.stats;
+    const qs = QUESTIONS.filter((q) => q.grade === g);
+    let a = 0, c = 0, done = 0, mastered = 0;
+    qs.forEach((q) => { const s = stats[q.id]; if (s) { a += s.a; c += s.c; done++; if (s.last) mastered++; } });
+    return { total: qs.length, done, mastered, rate: a ? Math.round((c / a) * 100) : null, wrong: wrongList(g).length };
+  }
+  function catSummary(g, cat) {
+    const stats = data.stats;
+    const qs = QUESTIONS.filter((q) => q.grade === g && q.cat === cat);
+    let mastered = 0, a = 0, c = 0;
+    qs.forEach((q) => { const s = stats[q.id]; if (s) { a += s.a; c += s.c; if (s.last) mastered++; } });
+    return { total: qs.length, mastered, rate: a ? Math.round((c / a) * 100) : null };
+  }
+
+  // ---------- 採点 ----------
+  function sumSide(lines) {
+    const m = {};
+    lines.forEach(([acc, amt]) => { if (!acc) return; m[acc] = (m[acc] || 0) + (amt || 0); });
+    Object.keys(m).forEach((k) => { if (m[k] === 0) delete m[k]; });
+    return m;
+  }
+  function sameMap(a, b) {
+    const ka = Object.keys(a), kb = Object.keys(b);
+    return ka.length === kb.length && ka.every((k) => b[k] === a[k]);
+  }
+  function check(q, ans) {
+    if (ans == null) return false;
+    if (q.type === 'journal') {
+      const d = sumSide(ans.map((r) => [r.da, parseNum(r.dm)]));
+      const c = sumSide(ans.map((r) => [r.ca, parseNum(r.cm)]));
+      return sameMap(d, sumSide(q.debit)) && sameMap(c, sumSide(q.credit));
+    }
+    if (q.type === 'choice') return ans === q.answer;
+    if (q.type === 'number') return parseNum(ans) === q.answer;
+    return false;
+  }
+  function isBlank(q, ans) {
+    if (ans == null) return true;
+    if (q.type === 'journal') return !ans.some((r) => r.da || r.dm || r.ca || r.cm);
+    if (q.type === 'number') return String(ans).trim() === '';
+    return false;
+  }
+
+  // ---------- 入力欄 ----------
+  function accountChoices(q) {
+    if (choiceCache[q.id]) return choiceCache[q.id];
+    const correct = [...new Set(q.debit.concat(q.credit).map((l) => l[0]))];
+    const set = new Set(correct.concat(q.dx || []));
+    const pool = COST_CATEGORIES.includes(q.cat) ? ACCOUNTS_COST : (q.grade === 2 ? ACCOUNTS_2 : ACCOUNTS_3);
+    const target = Math.max(8, set.size + 2);
+    for (const a of shuffle(pool)) { if (set.size >= target) break; set.add(a); }
+    const rank = (a) => { const i = ACCOUNT_ORDER.indexOf(a); return i < 0 ? Infinity : i; };
+    choiceCache[q.id] = [...set].sort((a, b) => (rank(a) - rank(b)) || a.localeCompare(b, 'ja'));
+    return choiceCache[q.id];
+  }
+
+  function inputHtml(q, ans, locked) {
+    const dis = locked ? 'disabled' : '';
+    if (q.type === 'journal') {
+      const opts = accountChoices(q);
+      const rows = ans && ans.length ? ans : Array.from({ length: 4 }, () => ({ da: '', dm: '', ca: '', cm: '' }));
+      const sel = (name, v) => `<select class="acc" data-f="${name}" ${dis}><option value="">（選択）</option>${opts.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+      const amt = (name, v) => `<input class="amt" data-f="${name}" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(v || '')}" ${dis}>`;
+      return `
+        <div class="je-wrap"><table class="je je-in" id="je">
+          <thead><tr><th>借方科目</th><th>金額</th><th>貸方科目</th><th>金額</th></tr></thead>
+          <tbody>${rows.map((r) => `<tr><td data-l="借方科目">${sel('da', r.da)}</td><td data-l="金額">${amt('dm', r.dm)}</td><td data-l="貸方科目">${sel('ca', r.ca)}</td><td data-l="金額">${amt('cm', r.cm)}</td></tr>`).join('')}</tbody>
+        </table></div>
+        ${locked ? '' : '<button class="btn small ghost" data-act="addrow">＋ 行を追加</button>'}
+        <p class="hint">同じ勘定科目は1行にまとめても、分けて入力してもかまいません。</p>`;
+    }
+    if (q.type === 'choice') {
+      return `<div class="options">${q.options.map((o, i) => `
+        <label class="option ${ans === i ? 'selected' : ''}">
+          <input type="radio" name="opt" value="${i}" ${ans === i ? 'checked' : ''} ${dis}>
+          <span class="opt-no">${'アイウエオ'[i]}</span><span>${esc(o)}</span>
+        </label>`).join('')}</div>`;
+    }
+    return `<div class="num-input"><input id="num" class="amt big" inputmode="numeric" autocomplete="off" value="${esc(ans || '')}" ${dis}><span>${esc(q.unit || '')}</span></div>`;
+  }
+
+  function readAnswer(q) {
+    if (q.type === 'journal') {
+      return [...$app.querySelectorAll('#je tbody tr')].map((tr) => {
+        const g = (f) => tr.querySelector(`[data-f="${f}"]`).value;
+        return { da: g('da'), dm: g('dm'), ca: g('ca'), cm: g('cm') };
+      });
+    }
+    if (q.type === 'choice') {
+      const r = $app.querySelector('input[name="opt"]:checked');
+      return r ? Number(r.value) : null;
+    }
+    const el = $app.querySelector('#num');
+    return el ? el.value : '';
+  }
+
+  function entryTable(debit, credit) {
+    const n = Math.max(debit.length, credit.length);
+    let rows = '';
+    for (let i = 0; i < n; i++) {
+      const d = debit[i], c = credit[i];
+      rows += `<tr><td>${d ? esc(d[0]) : ''}</td><td class="num">${d ? fmt(d[1]) : ''}</td><td>${c ? esc(c[0]) : ''}</td><td class="num">${c ? fmt(c[1]) : ''}</td></tr>`;
+    }
+    return `<table class="je result"><thead><tr><th>借方科目</th><th>金額</th><th>貸方科目</th><th>金額</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }
+
+  function correctAnswerHtml(q) {
+    if (q.type === 'journal') return entryTable(q.debit, q.credit);
+    if (q.type === 'choice') return `<p class="ans-text">${'アイウエオ'[q.answer]}．${esc(q.options[q.answer])}</p>`;
+    return `<p class="ans-text">${fmt(q.answer)} ${esc(q.unit || '')}</p>`;
+  }
+
+  function userAnswerHtml(q, ans) {
+    if (isBlank(q, ans)) return '<p class="muted">（未解答）</p>';
+    if (q.type === 'journal') {
+      const d = ans.filter((r) => r.da || r.dm).map((r) => [r.da || '—', parseNum(r.dm) || 0]);
+      const c = ans.filter((r) => r.ca || r.cm).map((r) => [r.ca || '—', parseNum(r.cm) || 0]);
+      return entryTable(d, c);
+    }
+    if (q.type === 'choice') return `<p class="ans-text">${'アイウエオ'[ans]}．${esc(q.options[ans])}</p>`;
+    const n = parseNum(ans);
+    return `<p class="ans-text">${n == null ? esc(ans) : fmt(n)} ${esc(q.unit || '')}</p>`;
+  }
+
+  function feedbackHtml(q, ans, ok) {
+    return `
+      <div class="feedback ${ok ? 'ok' : 'ng'}">
+        <div class="verdict">${ok ? '◯ 正解' : '✕ 不正解'}</div>
+        ${ok ? '' : `<div class="fb-block"><h4>あなたの解答</h4>${userAnswerHtml(q, ans)}</div>`}
+        <div class="fb-block"><h4>正解</h4>${correctAnswerHtml(q)}</div>
+        <div class="fb-block"><h4>解説</h4><p>${nl(q.exp)}</p></div>
+      </div>`;
+  }
+
+  function questionHead(q, label) {
+    return `<div class="q-meta"><span class="tag">${q.grade}級</span><span class="tag">${esc(catName(q.grade, q.cat))}</span><span class="tag type-${q.type}">${typeLabel[q.type]}</span>${label ? `<span class="q-count">${label}</span>` : ''}</div>
+      <div class="q-text">${nl(q.q)}</div>`;
+  }
+
+  // ---------- 画面: ホーム ----------
+  function viewHome() {
+    const g = state.grade;
+    const s = gradeSummary(g);
+    const hist = data.history.filter((h) => h.grade === g);
+    const last = hist[hist.length - 1];
+    return `
+      <section class="hero">
+        <div class="grade-switch">
+          ${[3, 2].map((x) => `<button class="${g === x ? 'active' : ''}" data-act="grade" data-arg="${x}">日商簿記 ${x}級</button>`).join('')}
+        </div>
+        <div class="stats-row">
+          <div class="stat"><div class="stat-v">${s.mastered}<small> / ${s.total}</small></div><div class="stat-l">正解済みの問題</div></div>
+          <div class="stat"><div class="stat-v">${s.rate == null ? '—' : s.rate + '<small>%</small>'}</div><div class="stat-l">正答率（全解答）</div></div>
+          <div class="stat"><div class="stat-v">${last ? last.score + '<small>点</small>' : '—'}</div><div class="stat-l">前回の模擬テスト</div></div>
+        </div>
+        <div class="progress"><div style="width:${s.total ? (s.mastered / s.total) * 100 : 0}%"></div></div>
+      </section>
+      <section class="menu">
+        <button class="menu-card" data-act="nav" data-arg="cats">
+          <span class="mc-icon">📘</span><span class="mc-title">分野別に学習</span><span class="mc-desc">要点を確認して、分野ごとに練習します。1問ずつ解説が出ます。</span>
+        </button>
+        <button class="menu-card" data-act="nav" data-arg="testSetup">
+          <span class="mc-icon">📝</span><span class="mc-title">模擬テスト</span><span class="mc-desc">全分野からランダムに出題。時間を計って解き、最後にまとめて採点します。</span>
+        </button>
+        <button class="menu-card" data-act="review" ${s.wrong ? '' : 'disabled'}>
+          <span class="mc-icon">🔁</span><span class="mc-title">苦手を復習 <span class="badge">${s.wrong}</span></span><span class="mc-desc">${s.wrong ? '間違えた問題をもう一度解きます。正解すると一覧から外れます。' : '間違えた問題はまだありません。'}</span>
+        </button>
+        <button class="menu-card" data-act="nav" data-arg="history">
+          <span class="mc-icon">📊</span><span class="mc-title">成績</span><span class="mc-desc">分野ごとの正答率と模擬テストの履歴を確認します。</span>
+        </button>
+      </section>`;
+  }
+
+  // ---------- 画面: 分野一覧 ----------
+  function viewCats() {
+    const g = state.grade;
+    return `
+      <div class="page-head"><button class="back" data-act="nav" data-arg="home">← ホーム</button><h2>${g}級　分野別に学習</h2></div>
+      <div class="cat-actions"><button class="btn" data-act="practice" data-arg="all">全分野からランダムに練習</button></div>
+      <div class="cat-list">
+        ${catsOf(g).map((c) => {
+          const s = catSummary(g, c.id);
+          return `<div class="cat-card">
+            <div class="cat-top"><h3>${esc(c.name)}</h3><span class="muted">${s.mastered}/${s.total}問 正解${s.rate == null ? '' : `・正答率${s.rate}%`}</span></div>
+            <div class="progress thin"><div style="width:${s.total ? (s.mastered / s.total) * 100 : 0}%"></div></div>
+            <div class="cat-btns"><button class="btn ghost small" data-act="points" data-arg="${c.id}">要点を見る</button><button class="btn small" data-act="practice" data-arg="${c.id}">練習する</button></div>
+          </div>`;
+        }).join('')}
+      </div>`;
+  }
+
+  function viewPoints() {
+    const g = state.grade;
+    const c = catsOf(g).find((x) => x.id === state.cat);
+    return `
+      <div class="page-head"><button class="back" data-act="nav" data-arg="cats">← 分野一覧</button><h2>${esc(c.name)}　要点</h2></div>
+      <div class="card"><ul class="points">${c.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>
+      <div class="center"><button class="btn" data-act="practice" data-arg="${c.id}">この分野を練習する</button></div>`;
+  }
+
+  // ---------- 練習（1問ずつ採点） ----------
+  function startPractice(list, title, isReview) {
+    if (!list.length) { ask('対象の問題がありません。', 'OK', null); return; }
+    session = { kind: 'practice', title, isReview, list: shuffle(list), idx: 0, ans: null, answered: false, ok: false, correct: 0 };
+    go('practice');
+  }
+
+  function viewPractice() {
+    const s = session;
+    if (s.idx >= s.list.length) {
+      const rate = Math.round((s.correct / s.list.length) * 100);
+      return `
+        <div class="page-head"><h2>${esc(s.title)}　結果</h2></div>
+        <div class="card center result-card">
+          <div class="big-score">${s.correct} / ${s.list.length}</div>
+          <p>正答率 ${rate}%</p>
+          <div class="btn-row"><button class="btn ghost" data-act="nav" data-arg="${s.isReview ? 'home' : 'cats'}">戻る</button><button class="btn" data-act="retry">もう一度</button></div>
+        </div>`;
+    }
+    const q = s.list[s.idx];
+    return `
+      <div class="page-head"><button class="back" data-act="quit">← やめる</button><h2>${esc(s.title)}</h2></div>
+      <div class="progress thin"><div style="width:${(s.idx / s.list.length) * 100}%"></div></div>
+      <div class="card question">
+        ${questionHead(q, `${s.idx + 1} / ${s.list.length}`)}
+        <div class="answer-area">${inputHtml(q, s.ans, s.answered)}</div>
+        ${s.answered ? feedbackHtml(q, s.ans, s.ok) : ''}
+        <div class="btn-row">
+          ${s.answered
+            ? `<button class="btn" data-act="next" id="primary">${s.idx + 1 < s.list.length ? '次の問題へ →' : '結果を見る'}</button>`
+            : `<button class="btn ghost" data-act="skip">わからない</button><button class="btn" data-act="submit" id="primary">解答する</button>`}
+        </div>
+      </div>`;
+  }
+
+  function submitPractice(skip) {
+    const s = session, q = s.list[s.idx];
+    s.ans = skip ? null : readAnswer(q);
+    if (!skip && isBlank(q, s.ans)) { ask('解答を入力してください。わからないときは「わからない」を押すと、正解と解説が表示されます。', 'OK', null); return; }
+    s.ok = check(q, s.ans);
+    if (s.ok) s.correct++;
+    s.answered = true;
+    recordResult(q, s.ok);
+    render();
+    const fb = $app.querySelector('.feedback');
+    if (fb) fb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  // ---------- 模擬テスト ----------
+  function viewTestSetup() {
+    const g = state.grade;
+    const total = QUESTIONS.filter((q) => q.grade === g).length;
+    const opts = [10, 20, total].filter((n, i, a) => n <= total && a.indexOf(n) === i);
+    return `
+      <div class="page-head"><button class="back" data-act="nav" data-arg="home">← ホーム</button><h2>${g}級　模擬テスト</h2></div>
+      <div class="card">
+        <h3>出題数</h3>
+        <div class="seg" id="seg-n">${opts.map((n, i) => `<label><input type="radio" name="n" value="${n}" ${i === 0 ? 'checked' : ''}><span>${n === total ? `全問（${n}問）` : `${n}問`}</span></label>`).join('')}</div>
+        <h3>制限時間</h3>
+        <div class="seg" id="seg-t">
+          <label><input type="radio" name="t" value="3" checked><span>1問3分</span></label>
+          <label><input type="radio" name="t" value="2"><span>1問2分</span></label>
+          <label><input type="radio" name="t" value="0"><span>なし</span></label>
+        </div>
+        <p class="muted">全分野からランダムに出題します。70%以上の正解で合格です。</p>
+        <div class="center"><button class="btn" data-act="startTest">テスト開始</button></div>
+      </div>`;
+  }
+
+  function startTest() {
+    const n = Number($app.querySelector('input[name="n"]:checked').value);
+    const t = Number($app.querySelector('input[name="t"]:checked').value);
+    const list = shuffle(QUESTIONS.filter((q) => q.grade === state.grade)).slice(0, n);
+    session = { kind: 'test', list, idx: 0, answers: list.map(() => null), start: Date.now(), endAt: t ? Date.now() + t * 60000 * n : null };
+    go('test');
+  }
+
+  function saveTestAnswer() {
+    if (!session || session.kind !== 'test' || state.view !== 'test') return;
+    const q = session.list[session.idx];
+    session.answers[session.idx] = readAnswer(q);
+  }
+
+  function viewTest() {
+    const s = session, q = s.list[s.idx];
+    const answeredCount = s.answers.filter((a, i) => !isBlank(s.list[i], a)).length;
+    return `
+      <div class="test-bar">
+        <span>${state.grade}級 模擬テスト</span>
+        <span>解答済み ${answeredCount}/${s.list.length}</span>
+        <span id="timer" class="timer">${s.endAt ? '' : '時間制限なし'}</span>
+      </div>
+      <div class="qnav">${s.list.map((qq, i) => `<button class="${i === s.idx ? 'cur' : ''} ${isBlank(qq, s.answers[i]) ? '' : 'done'}" data-act="jump" data-arg="${i}">${i + 1}</button>`).join('')}</div>
+      <div class="card question">
+        ${questionHead(q, `第${s.idx + 1}問`)}
+        <div class="answer-area">${inputHtml(q, s.answers[s.idx], false)}</div>
+        <div class="btn-row">
+          <button class="btn ghost" data-act="prev" ${s.idx === 0 ? 'disabled' : ''}>← 前へ</button>
+          ${s.idx + 1 < s.list.length ? '<button class="btn ghost" data-act="tnext">次へ →</button>' : ''}
+          <button class="btn" data-act="finish">提出して採点</button>
+        </div>
+      </div>
+      <div class="center"><button class="link" data-act="abort">テストを中断する</button></div>`;
+  }
+
+  function tickTimer() {
+    const el = document.getElementById('timer');
+    if (!session || !session.endAt) return;
+    const rest = Math.max(0, session.endAt - Date.now());
+    if (el) {
+      const m = Math.floor(rest / 60000), sec = Math.floor((rest % 60000) / 1000);
+      el.textContent = `残り ${m}:${String(sec).padStart(2, '0')}`;
+      el.classList.toggle('warn', rest < 60000);
+    }
+    if (rest <= 0) { saveTestAnswer(); finishTest(true); }
+  }
+
+  function finishTest(timeup) {
+    const s = session;
+    if (timerId) { clearInterval(timerId); timerId = null; }
+    const results = s.list.map((q, i) => check(q, s.answers[i]));
+    results.forEach((ok, i) => recordResult(s.list[i], ok));
+    const correct = results.filter(Boolean).length;
+    const score = Math.round((correct / s.list.length) * 100);
+    data.history = data.history.concat([{ date: Date.now(), grade: state.grade, score, correct, total: s.list.length, sec: Math.round((Date.now() - s.start) / 1000) }]).slice(-100);
+    saveLocal();
+    pushRemote();
+    closeModal(false);
+    session = Object.assign({}, s, { kind: 'testResult', results, correct, score, timeup });
+    go('testResult');
+  }
+
+  function viewTestResult() {
+    const s = session;
+    const pass = s.score >= 70;
+    const byCat = {};
+    s.list.forEach((q, i) => { const b = byCat[q.cat] || (byCat[q.cat] = { n: 0, c: 0 }); b.n++; if (s.results[i]) b.c++; });
+    return `
+      <div class="page-head"><h2>模擬テスト　結果</h2></div>
+      <div class="card center result-card ${pass ? 'pass' : 'fail'}">
+        ${s.timeup ? '<p class="muted">時間切れのため自動で採点しました。</p>' : ''}
+        <div class="big-score">${s.score}<small>点</small></div>
+        <div class="pass-label">${pass ? '合格ライン到達！' : '合格ライン（70点）まであと' + (70 - s.score) + '点'}</div>
+        <p>${s.correct} / ${s.list.length}問 正解</p>
+      </div>
+      <div class="card">
+        <h3>分野別</h3>
+        <table class="simple">${Object.keys(byCat).map((c) => `<tr><td>${esc(catName(state.grade, c))}</td><td class="num">${byCat[c].c}/${byCat[c].n}</td><td class="bar-cell"><div class="progress thin"><div style="width:${(byCat[c].c / byCat[c].n) * 100}%"></div></div></td></tr>`).join('')}</table>
+      </div>
+      <div class="card">
+        <h3>問題ごとの見直し</h3>
+        ${s.list.map((q, i) => `
+          <details class="review-item ${s.results[i] ? 'ok' : 'ng'}">
+            <summary><span class="mark">${s.results[i] ? '◯' : '✕'}</span>第${i + 1}問　${esc(q.q.split('\n')[0].slice(0, 40))}${q.q.length > 40 ? '…' : ''}</summary>
+            <div class="review-body">${questionHead(q)}${feedbackHtml(q, s.answers[i], s.results[i])}</div>
+          </details>`).join('')}
+      </div>
+      <div class="btn-row center"><button class="btn ghost" data-act="nav" data-arg="home">ホームへ</button><button class="btn" data-act="nav" data-arg="testSetup">もう一度テスト</button></div>`;
+  }
+
+  // ---------- 成績 ----------
+  function viewHistory() {
+    const g = state.grade;
+    const hist = data.history.filter((h) => h.grade === g).slice().reverse();
+    const d = (t) => { const x = new Date(t); return `${x.getMonth() + 1}/${x.getDate()} ${x.getHours()}:${String(x.getMinutes()).padStart(2, '0')}`; };
+    return `
+      <div class="page-head"><button class="back" data-act="nav" data-arg="home">← ホーム</button><h2>${g}級　成績</h2></div>
+      <div class="card">
+        <h3>分野別の進み具合</h3>
+        <table class="simple">${catsOf(g).map((c) => { const s = catSummary(g, c.id); return `<tr><td>${esc(c.name)}</td><td class="num">${s.mastered}/${s.total}</td><td class="num">${s.rate == null ? '—' : s.rate + '%'}</td><td class="bar-cell"><div class="progress thin"><div style="width:${(s.mastered / s.total) * 100}%"></div></div></td></tr>`; }).join('')}</table>
+        <p class="muted">「n/m」は直近の解答が正解だった問題の数、％は全解答の正答率です。</p>
+      </div>
+      <div class="card">
+        <h3>模擬テストの履歴</h3>
+        ${hist.length ? `<table class="simple"><tr><th>日時</th><th>得点</th><th>正解</th><th>所要時間</th></tr>${hist.map((h) => `<tr><td>${d(h.date)}</td><td class="num ${h.score >= 70 ? 'pass-t' : ''}">${h.score}点</td><td class="num">${h.correct}/${h.total}</td><td class="num">${Math.floor(h.sec / 60)}分${h.sec % 60}秒</td></tr>`).join('')}</table>` : '<p class="muted">まだ受けていません。</p>'}
+      </div>
+      <div class="center"><button class="link danger" data-act="reset">学習データをすべて消去する</button></div>`;
+  }
+
+  // ---------- 確認ダイアログ（alert/confirm は埋め込み表示で使えないため自前） ----------
+  let modalDone = null;
+  function ask(message, okLabel, cancelLabel) {
+    closeModal(false);
+    const box = document.createElement('div');
+    box.id = 'modal';
+    box.innerHTML = `<div class="modal-box" role="dialog" aria-modal="true">
+        <p>${esc(message)}</p>
+        <div class="btn-row">
+          ${cancelLabel === null ? '' : `<button class="btn ghost" data-m="0">${esc(cancelLabel || 'キャンセル')}</button>`}
+          <button class="btn" data-m="1">${esc(okLabel || 'OK')}</button>
+        </div></div>`;
+    document.body.appendChild(box);
+    box.querySelector('[data-m="1"]').focus();
+    return new Promise((resolve) => { modalDone = resolve; });
+  }
+  function closeModal(result) {
+    const box = document.getElementById('modal');
+    if (box) box.remove();
+    if (modalDone) { const f = modalDone; modalDone = null; f(result); }
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('#modal [data-m]');
+    if (b) closeModal(b.dataset.m === '1');
+    else if (e.target.id === 'modal') closeModal(false);
+  });
+
+  // ---------- 描画 ----------
+  function render() {
+    const views = { home: viewHome, cats: viewCats, points: viewPoints, practice: viewPractice, testSetup: viewTestSetup, test: viewTest, testResult: viewTestResult, history: viewHistory };
+    $app.innerHTML = (views[state.view] || viewHome)();
+    if (state.view === 'test' && session && session.endAt && !timerId) timerId = setInterval(tickTimer, 500);
+    if (state.view === 'test') tickTimer();
+  }
+
+  // ---------- イベント ----------
+  $app.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-act]');
+    if (!el || el.disabled) return;
+    const act = el.dataset.act, arg = el.dataset.arg;
+    switch (act) {
+      case 'nav': go(arg); break;
+      case 'grade': state.grade = Number(arg); local.set(KEYS.grade, state.grade); render(); break;
+      case 'points': go('points', { cat: arg }); break;
+      case 'practice': {
+        const g = state.grade;
+        const list = QUESTIONS.filter((q) => q.grade === g && (arg === 'all' || q.cat === arg));
+        startPractice(list, arg === 'all' ? `${g}級 全分野` : catName(g, arg), false);
+        break;
+      }
+      case 'review': {
+        startPractice(wrongList(state.grade), `${state.grade}級 苦手復習`, true);
+        break;
+      }
+      case 'addrow': {
+        const tb = $app.querySelector('#je tbody');
+        const tr = tb.rows[0].cloneNode(true);
+        tr.querySelectorAll('select').forEach((s) => { s.value = ''; });
+        tr.querySelectorAll('input').forEach((i) => { i.value = ''; });
+        tb.appendChild(tr);
+        break;
+      }
+      case 'submit': submitPractice(false); break;
+      case 'skip': submitPractice(true); break;
+      case 'next': Object.assign(session, { idx: session.idx + 1, ans: null, answered: false, ok: false }); render(); window.scrollTo(0, 0); break;
+      case 'retry': startPractice(session.list, session.title, session.isReview); break;
+      case 'quit': ask('練習を終了しますか？（ここまでの解答は記録されています）', '終了する').then((y) => { if (y) go(session.isReview ? 'home' : 'cats'); }); break;
+      case 'startTest': startTest(); break;
+      case 'jump': saveTestAnswer(); session.idx = Number(arg); render(); break;
+      case 'prev': saveTestAnswer(); session.idx--; render(); break;
+      case 'tnext': saveTestAnswer(); session.idx++; render(); break;
+      case 'finish': {
+        saveTestAnswer();
+        const blank = session.answers.filter((a, i) => isBlank(session.list[i], a)).length;
+        ask(blank ? `未解答が${blank}問あります。提出して採点しますか？` : '提出して採点しますか？', '提出する').then((y) => { if (y && session && session.kind === 'test') finishTest(false); });
+        break;
+      }
+      case 'abort': ask('テストを中断しますか？（解答は記録されません）', '中断する').then((y) => { if (y && session && session.kind === 'test') { session = null; go('home'); } }); break;
+      case 'reset':
+        ask('すべての学習データ（成績・苦手リスト・テスト履歴）を消去します。よろしいですか？', '消去する').then((y) => {
+          if (!y) return;
+          data.resetAt = Date.now();
+          data.stats = {};
+          data.history = [];
+          saveLocal();
+          pushRemote();
+          render();
+        });
+        break;
+    }
+  });
+
+  // 選択肢のハイライト
+  $app.addEventListener('change', (e) => {
+    if (e.target.name === 'opt') {
+      $app.querySelectorAll('.option').forEach((o) => o.classList.toggle('selected', o.querySelector('input').checked));
+    }
+  });
+
+  // 金額をカンマ区切りに整形
+  $app.addEventListener('focusout', (e) => {
+    if (e.target.classList && e.target.classList.contains('amt')) {
+      const n = parseNum(e.target.value);
+      if (n != null) e.target.value = fmt(n);
+    }
+  });
+
+  // Enterキーで解答・次へ（練習モード）
+  document.addEventListener('keydown', (e) => {
+    if (document.getElementById('modal')) { if (e.key === 'Escape') closeModal(false); return; }
+    if (e.key !== 'Enter' || state.view !== 'practice' || e.isComposing) return;
+    if (e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON') return;
+    const btn = document.getElementById('primary');
+    if (btn) { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); btn.click(); }
+  });
+
+  window.addEventListener('beforeunload', (e) => {
+    if (state.view === 'test') { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  document.getElementById('logo').addEventListener('click', () => {
+    if (state.view === 'test') return;
+    session = null;
+    go('home');
+  });
+
+  render();
+  setSyncState('local');
+  startSync();
+})();
