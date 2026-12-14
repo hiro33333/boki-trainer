@@ -169,7 +169,7 @@ select:disabled, input:disabled { background: #fafbfc; color: var(--text); opaci
 .ans-text { font-weight: 600; }
 
 /* ヒント */
-.hints { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.hints { margin: -6px 0 18px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .hint-box { width: 100%; background: #fff8e6; border: 1px solid #f2d49b; border-radius: 8px; padding: 10px 14px; font-size: 15px; }
 .hint-box h4 { margin: 0 0 4px; font-size: 13px; color: #8a5a00; }
 .hint-box p, .hint-box ul { margin: 0; }

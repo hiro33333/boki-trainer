@@ -483,8 +483,8 @@
       <div class="qnav">${s.list.map((qq, i) => `<button class="${i === s.idx ? 'cur' : ''} ${isBlank(qq, s.answers[i]) ? '' : 'done'}" data-act="jump" data-arg="${i}">${i + 1}</button>`).join('')}</div>
       <div class="card question">
         ${questionHead(q, `第${s.idx + 1}問`)}
-        <div class="answer-area">${inputHtml(q, s.answers[s.idx], false)}</div>
         ${s.hint ? hintHtml(q, s.hintLv[s.idx]) : ''}
+        <div class="answer-area">${inputHtml(q, s.answers[s.idx], false)}</div>
         <div class="btn-row">
           <button class="btn ghost" data-act="prev" ${s.idx === 0 ? 'disabled' : ''}>← 前へ</button>
           ${s.idx + 1 < s.list.length ? '<button class="btn ghost" data-act="tnext">次へ →</button>' : ''}
