@@ -590,6 +590,10 @@
     if (drawing.pts.length === n) drawing.pts.push(memoPt(drawing.cv, e));
     memoStroke(memoCtx(drawing.cv), drawing.pts, n);
   });
+  // iPhone で手書き欄を続けてタップしたとき、文字の選択・拡大・長押しメニューが出ないようにする
+  const memoNoGesture = (e) => { if (e.target.closest && e.target.closest('#memo-canvas')) e.preventDefault(); };
+  ['touchstart', 'touchmove', 'touchend', 'dblclick', 'contextmenu', 'selectstart'].forEach((t) => $app.addEventListener(t, memoNoGesture, { passive: false }));
+  $app.addEventListener('dblclick', (e) => { if (e.target.closest && e.target.closest('#tools') && !e.target.closest('#memo-text')) e.preventDefault(); });
   const memoEnd = (e) => { if (drawing && e.pointerId === drawing.id) drawing = null; };
   $app.addEventListener('pointerup', memoEnd);
   $app.addEventListener('pointercancel', memoEnd);

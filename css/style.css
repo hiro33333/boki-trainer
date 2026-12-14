@@ -261,6 +261,9 @@ table.simple .bar-cell .progress { margin: 0; }
   display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none;
 }
 .tools > * { pointer-events: auto; }
+.tools { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.tools button, .tool-head { touch-action: manipulation; }
+.tools .memo-text { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 .tool {
   display: none; width: 100%; max-width: 380px; background: #f7f5fc; border: 1px solid #d6c8f0; border-radius: 12px;
   box-shadow: 0 8px 28px rgba(15, 23, 35, .22); max-height: calc(100vh - 110px); overflow: auto;
@@ -308,6 +311,7 @@ main.inner:has(.tools) { padding-bottom: 90px; }
 .memo-canvas {
   display: block; width: 100%; height: 260px; border: 1px solid var(--line); border-radius: 6px; touch-action: none; cursor: crosshair;
   background-color: #fff; background-image: linear-gradient(#eef1f5 1px, transparent 1px), linear-gradient(90deg, #eef1f5 1px, transparent 1px); background-size: 20px 20px;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
 .memo-text { display: block; width: 100%; height: 260px; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-family: inherit; font-size: 16px; line-height: 1.6; resize: vertical; }
 .memo-text:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-l); }
