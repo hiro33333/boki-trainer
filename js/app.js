@@ -661,15 +661,17 @@
   const ZOOM_MIN = { calc: 50, memo: touchFirst ? 100 : 50 }, ZOOM_MAX = 200;
   const zoom = Object.assign({ calc: 100, memo: 100 }, local.get('boki.zoom', {}));
   zoom.memo = Math.max(zoom.memo, ZOOM_MIN.memo);
-  const zoomStyle = () => `--calc-z:${zoom.calc / 100};--memo-z:${zoom.memo / 100}`;
+  // 倍率は <html> に CSS 変数で入れる（電卓の幅に合わせて問題欄の右の余白も変えるため）
+  const zoomVars = () => { ['calc', 'memo'].forEach((n) => document.documentElement.style.setProperty('--' + n + '-z', String(zoom[n] / 100))); };
+  zoomVars();
   const zoomHtml = (name, label) => `<span class="zoom" data-zoom-box="${name}" role="group" aria-label="${label}の大きさ">
       <button type="button" data-zoom="${name}:-5" aria-label="${label}を小さく">−</button><button type="button" class="zoom-v" data-zoom="${name}:0" aria-label="${label}の大きさを100%に戻す">${zoom[name]}%</button><button type="button" data-zoom="${name}:5" aria-label="${label}を大きく">＋</button></span>`;
   function zoomSet(name, d) {
     zoom[name] = d === 0 ? 100 : Math.min(ZOOM_MAX, Math.max(ZOOM_MIN[name], zoom[name] + d));
     local.set('boki.zoom', zoom);
+    zoomVars();
     const t = document.getElementById('tools');
     if (!t) return;
-    t.style.setProperty('--' + name + '-z', String(zoom[name] / 100)); // ほかの style（キーボード時の位置など）は消さない
     t.querySelectorAll(`[data-zoom-box="${name}"] .zoom-v`).forEach((b) => { b.textContent = zoom[name] + '%'; });
     memoFitHeight(); // 電卓の高さが変わるとメモの高さも合わせる
     memoDraw();
@@ -877,7 +879,7 @@
 
   // 電卓とメモをまとめた道具パネル（位置はCSSで画面に合わせる）
   function toolsHtml(q, locked) {
-    return `<div class="tools" id="tools" style="${zoomStyle()}">
+    return `<div class="tools" id="tools">
         ${calcHtml(q, locked)}
         ${memoHtml()}
         <div class="fab-row">

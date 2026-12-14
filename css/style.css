@@ -371,12 +371,14 @@ main.inner:has(.tools) { padding-bottom: 90px; }
 
 @media (min-width: 641px) and (min-height: 560px) {
   :root { --tw: 272px; }
+  /* 電卓・メモの列の幅：電卓の倍率に合わせて広げる（問題欄がせまくなりすぎないよう画面幅の半分まで） */
+  :root { --tw-z: min(calc(var(--tw) * var(--calc-z, 1)), 50vw); }
   /* 倍率：電卓は見出しより下（表示・キー・ボタン）をまとめて拡大縮小、メモはキーボード入力の文字 */
   .zoom { display: inline-flex; }
   .calc-tool .calc-body { zoom: var(--calc-z, 1); }
   .memo-text { font-size: calc(16px * var(--memo-z, 1)); }
   .tools {
-    left: auto; bottom: auto; top: 72px; right: 16px; width: var(--tw); align-items: stretch; gap: 10px;
+    left: auto; bottom: auto; top: 72px; right: 16px; width: var(--tw-z); align-items: stretch; gap: 10px;
     max-height: calc(100vh - 88px); overflow-y: auto; overscroll-behavior: contain;
   }
   .fab-row { display: none; }
@@ -402,7 +404,7 @@ main.inner:has(.tools) { padding-bottom: 90px; }
   .tools.memo-on .memo-tool .tool-body { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
   .memo-canvas, .memo-text { flex: 1 1 auto; height: auto; min-height: 140px; resize: none; }
   main.inner:has(.tools) { padding-bottom: 0; }
-  main.inner:has(.tools.any-on), body:has(.tools.any-on) .site-footer { margin-right: max(calc(var(--tw) + 32px), calc((100% - 860px) / 2)); }
+  main.inner:has(.tools.any-on), body:has(.tools.any-on) .site-footer { margin-right: max(calc(var(--tw-z) + 32px), calc((100% - 860px) / 2)); }
 }
 /* iPad（タッチ操作の画面）：画面幅に余裕があるほど電卓・メモを広げる（左の余白を詰める）
    PC（マウス操作）は元の幅 272px のまま */
