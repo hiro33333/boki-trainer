@@ -487,6 +487,8 @@ main.inner:has(.tools) { padding-bottom: 90px; }
    PC（マウス操作）は元の幅 272px のまま */
 @media (min-width: 641px) and (min-height: 560px) and (pointer: coarse) {
   :root { --tw: clamp(272px, 38vw, 440px); }
+  /* iPad：右の列に置いた整理事項も電卓と同じ幅にする（列を広げない） */
+  :root:has(#tools.notes-on .ref-notes:not(.float)) { --col-w: var(--tw-z); }
   /* iPad：倍率ボタンを指で押しやすい大きさにする */
   .zoom { border-radius: 8px; }
   .zoom button { font-size: 20px; padding: 6px 12px; min-width: 44px; }
