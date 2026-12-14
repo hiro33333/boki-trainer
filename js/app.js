@@ -879,7 +879,16 @@
   }
 
   // 電卓とメモをまとめた道具パネル（位置はCSSで画面に合わせる）
+  // 別の問題に移ったら、電卓とメモを空にする（同じ問題で解答・答え合わせをしたときはそのまま）
+  let toolsQ = null;
   function toolsHtml(q, locked) {
+    if (q !== toolsQ) {
+      toolsQ = q;
+      Object.assign(calc, { expr: '', prev: '', done: false, err: false });
+      calcTarget = null;
+      memo.strokes = [];
+      memo.text = '';
+    }
     return `<div class="tools" id="tools">
         ${calcHtml(q, locked)}
         ${memoHtml()}
