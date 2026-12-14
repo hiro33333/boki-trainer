@@ -623,7 +623,7 @@
   $app.addEventListener('focusout', () => setTimeout(memoKbFit, 0));
   // ［1つ戻す］［全部消す］などを押してもメモからフォーカスが外れない（キーボードが閉じて位置がずれない）ようにする
   $app.addEventListener('mousedown', (e) => {
-    if (e.target.closest && e.target.closest('#tools .memo-actions button, #tools .seg-mini button') && document.activeElement && document.activeElement.id === 'memo-text') e.preventDefault();
+    if (e.target.closest && e.target.closest('#tools .memo-actions button, #tools .seg-mini button, #tools .zoom button') && document.activeElement && document.activeElement.id === 'memo-text') e.preventDefault();
   });
   if (toolsMq.addEventListener) toolsMq.addEventListener('change', toolsApply); else if (toolsMq.addListener) toolsMq.addListener(toolsApply);
 
@@ -631,6 +631,27 @@
   const touchFirst = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
   const memo = { strokes: [], text: '', mode: local.get('boki.memoMode', null) || (touchFirst ? 'hand' : 'text') };
   let drawing = null;
+
+  // ----- 電卓・メモの大きさ（倍率ボタン、5%刻み） -----
+  // 電卓は全体を拡大縮小、メモはキーボード入力の文字だけ（手書きは対象外）。
+  // スマホ・iPad のメモは 100% 未満にすると入力時に画面が勝手に拡大されるので 100% から
+  const ZOOM_MIN = { calc: 50, memo: touchFirst ? 100 : 50 }, ZOOM_MAX = 200;
+  const zoom = Object.assign({ calc: 100, memo: 100 }, local.get('boki.zoom', {}));
+  zoom.memo = Math.max(zoom.memo, ZOOM_MIN.memo);
+  const zoomStyle = () => `--calc-z:${zoom.calc / 100};--memo-z:${zoom.memo / 100}`;
+  const zoomHtml = (name, label) => `<span class="zoom" data-zoom-box="${name}" role="group" aria-label="${label}の大きさ">
+      <button type="button" data-zoom="${name}:-5" aria-label="${label}を小さく">−</button><button type="button" class="zoom-v" data-zoom="${name}:0" aria-label="${label}の大きさを100%に戻す">${zoom[name]}%</button><button type="button" data-zoom="${name}:5" aria-label="${label}を大きく">＋</button></span>`;
+  function zoomSet(name, d) {
+    zoom[name] = d === 0 ? 100 : Math.min(ZOOM_MAX, Math.max(ZOOM_MIN[name], zoom[name] + d));
+    local.set('boki.zoom', zoom);
+    const t = document.getElementById('tools');
+    if (!t) return;
+    t.style.setProperty('--' + name + '-z', String(zoom[name] / 100)); // ほかの style（キーボード時の位置など）は消さない
+    t.querySelectorAll(`[data-zoom-box="${name}"] .zoom-v`).forEach((b) => { b.textContent = zoom[name] + '%'; });
+    memoFitHeight(); // 電卓の高さが変わるとメモの高さも合わせる
+    memoDraw();
+  }
+
   function memoShowMode() {
     const t = document.getElementById('tools');
     if (!t) return;
@@ -638,6 +659,7 @@
     t.querySelector('#memo-canvas').hidden = memo.mode !== 'hand';
     t.querySelector('#memo-text').hidden = memo.mode !== 'text';
     t.querySelector('[data-memo="undo"]').hidden = memo.mode !== 'hand';
+    t.querySelector('[data-zoom-box="memo"]').hidden = memo.mode !== 'text';
     memoDraw();
   }
   function memoCtx(cv) {
@@ -706,7 +728,7 @@
         <div class="tool-body">
           <canvas id="memo-canvas" class="memo-canvas" aria-label="手書きメモ"></canvas>
           <textarea id="memo-text" class="memo-text" placeholder="計算の途中や気づいたことをメモ" aria-label="メモ">${esc(memo.text)}</textarea>
-          <div class="memo-actions"><button type="button" class="btn small ghost" data-memo="undo">1つ戻す</button><button type="button" class="btn small ghost" data-memo="clear">全部消す</button></div>
+          <div class="memo-actions">${zoomHtml('memo', 'メモの文字')}<button type="button" class="btn small ghost" data-memo="undo">1つ戻す</button><button type="button" class="btn small ghost" data-memo="clear">全部消す</button></div>
         </div>
       </section>`;
   }
@@ -815,7 +837,7 @@
       '7', '8', '9', ['×', '×', 'op'], '4', '5', '6', ['−', '−', 'op'],
       '1', '2', '3', ['+', '+', 'op'], '0', '00', '.', ['=', '=', 'eq']];
     return `<section class="tool calc-tool" id="calc" aria-label="電卓">
-        <div class="tool-head" data-tool="calc" role="button" tabindex="0"><h4>電卓</h4><span class="tool-tg"></span></div>
+        <div class="tool-head" data-tool="calc" role="button" tabindex="0"><h4>電卓</h4>${zoomHtml('calc', '電卓')}<span class="tool-tg"></span></div>
         <div class="tool-body calc-body">
           <div class="calc-disp"><div class="calc-expr" id="calc-expr"></div><div class="calc-val" id="calc-val">0</div></div>
           <div class="calc-keys">${keys.map((k) => {
@@ -832,7 +854,7 @@
 
   // 電卓とメモをまとめた道具パネル（位置はCSSで画面に合わせる）
   function toolsHtml(q, locked) {
-    return `<div class="tools" id="tools">
+    return `<div class="tools" id="tools" style="${zoomStyle()}">
         ${calcHtml(q, locked)}
         ${memoHtml()}
         <div class="fab-row">
@@ -1058,6 +1080,8 @@
     if (ck) { calcKey(ck.dataset.calc); return; }
     const mk = e.target.closest('[data-memo]');
     if (mk) { memoAct(mk.dataset.memo); return; }
+    const zk = e.target.closest('[data-zoom]');
+    if (zk) { const [n, d] = zk.dataset.zoom.split(':'); zoomSet(n, Number(d)); return; }
     const tk = e.target.closest('[data-tool]');
     if (tk) { toolToggle(tk.dataset.tool); return; }
     const el = e.target.closest('[data-act]');
@@ -1146,6 +1170,7 @@
     if (e.target.classList && e.target.classList.contains('tool-head') && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault(); toolToggle(e.target.dataset.tool); return;
     }
+    if (e.target.closest && e.target.closest('[data-zoom]')) return; // 倍率ボタンの Enter はボタンとして押す
     const box = document.getElementById('calc');
     if (!box || !toolOpen[toolSide() ? 'side' : 'phone'].calc || document.getElementById('modal') || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     const t = e.target, inCalc = box.contains(t);

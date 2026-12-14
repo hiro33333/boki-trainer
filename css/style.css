@@ -342,10 +342,21 @@ main.inner:has(.tools) { padding-bottom: 90px; }
   background-color: #fff; background-image: linear-gradient(#eef1f5 1px, transparent 1px), linear-gradient(90deg, #eef1f5 1px, transparent 1px); background-size: 20px 20px;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
-.memo-text { display: block; width: 100%; height: 260px; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-family: inherit; font-size: 16px; line-height: 1.6; resize: vertical; }
+.memo-text { display: block; width: 100%; height: 260px; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-family: inherit; font-size: calc(16px * var(--memo-z, 1)); line-height: 1.6; resize: vertical; }
 .memo-text:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-l); }
 .memo-canvas[hidden], .memo-text[hidden], .memo-actions [hidden] { display: none; }
-.memo-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; }
+.memo-actions { display: flex; align-items: center; gap: 6px; justify-content: flex-end; margin-top: 8px; }
+/* 倍率ボタン（− 100% ＋）：電卓は見出し、メモは下のボタン列にある */
+.zoom { display: inline-flex; align-items: stretch; border: 1px solid #d6c8f0; border-radius: 6px; overflow: hidden; background: #fff; flex: none; }
+.zoom button { border: 0; background: #fff; color: #5b3a99; font-family: inherit; font-size: 14px; line-height: 1.2; padding: 3px 8px; min-width: 28px; cursor: pointer; touch-action: manipulation; }
+.zoom button + button { border-left: 1px solid #d6c8f0; }
+.zoom button:active { background: var(--primary-l); }
+.zoom .zoom-v { font-size: 12px; min-width: 46px; padding: 3px 4px; font-variant-numeric: tabular-nums; }
+.zoom[hidden] { display: none; }
+.memo-actions .zoom { margin-right: auto; }
+.calc-tool .tool-head .zoom { margin-left: 4px; }
+/* 電卓の倍率：見出しより下（表示・キー・ボタン）をまとめて拡大縮小する */
+.calc-tool .calc-body { zoom: var(--calc-z, 1); }
 /* スマホでキーボードを出したとき（JS が .kb を付ける）：見えている範囲にメモを収め、［全部消す］まで見えるようにする */
 .tools.kb { top: var(--kb-top, 8px); bottom: auto; }
 .tools.kb .fab-row { display: none; }
@@ -364,7 +375,7 @@ main.inner:has(.tools) { padding-bottom: 90px; }
   .tool-tg::after { content: "隠す ▶"; }
   .tools:not(.calc-on) .calc-tool, .tools:not(.memo-on) .memo-tool { align-self: flex-end; width: auto; }
   .tools:not(.calc-on) .calc-tool .tool-body, .tools:not(.memo-on) .memo-tool .tool-body,
-  .tools:not(.memo-on) .memo-tool .seg-mini { display: none; }
+  .tools:not(.memo-on) .memo-tool .seg-mini, .tools:not(.calc-on) .calc-tool .zoom { display: none; }
   .tools:not(.calc-on) .calc-tool .tool-tg::after, .tools:not(.memo-on) .memo-tool .tool-tg::after { content: "◀ 表示"; }
   /* 電卓もメモも隠しているときは、画面の右端に小さなつまみ「◀ 電卓」だけを出す（問題文に重ならないように） */
   .tools:not(.any-on) { width: max-content; right: 0; gap: 8px; overflow: visible; align-items: stretch; }
