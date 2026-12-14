@@ -476,7 +476,7 @@
         ${q.type === 'sheet' ? sheetFeedback(q, ans) : `${ok ? '' : `<div class="fb-block"><h4>あなたの解答</h4>${userAnswerHtml(q, ans)}</div>`}
         <div class="fb-block"><h4>正解</h4>${correctAnswerHtml(q)}</div>`}
         ${q.type === 'journal' ? `<div class="fb-block"><h4>仕訳の読み方</h4>${whyHtml(q)}</div>` : ''}
-        <div class="fb-block"><h4>解説</h4>${expHtml(q.exp)}</div>
+        <details class="fb-block exp-box" ${ok && !toolSide() ? '' : 'open'}><summary><h4>解説</h4></summary>${expHtml(q.exp)}</details>
       </div>`;
   }
 
@@ -601,7 +601,7 @@
         ${s.isReview ? weakNoteHtml(q, s.answered) : ''}
         ${detailHtml(q, s.detailOpen)}
         <div class="answer-area">${inputHtml(q, s.ans, s.answered)}</div>
-        ${q.type !== 'choice' ? toolsHtml(q, s.answered) : ''}
+        ${q.type !== 'choice' ? toolsHtml(q, s.answered, s.answered && nextFab(s)) : s.answered ? `<div class="next-float">${nextFab(s)}</div>` : ''}
         ${s.answered ? feedbackHtml(q, s.ans, s.ok) : ''}
         <div class="btn-row">
           ${s.answered
@@ -609,6 +609,11 @@
             : `<button class="btn ghost" data-act="skip">わからない</button><button class="btn" data-act="submit" id="primary">解答する</button>`}
         </div>
       </div>`;
+  }
+
+  // スマホ：解答後、右下の［メモ］［電卓］の上に出す「次の問題へ」（iPad・PCではCSSで隠す）
+  function nextFab(s) {
+    return `<button type="button" class="btn next-fab" data-act="next">${s.idx + 1 < s.list.length ? '次の問題へ →' : '結果を見る'}</button>`;
   }
 
   // 苦手を復習：この問題のこれまでの記録と、解答後に一覧に残るかどうか
@@ -1030,7 +1035,7 @@
   // 電卓とメモをまとめた道具パネル（位置はCSSで画面に合わせる）
   // 別の問題に移ったら、電卓とメモを空にする（同じ問題で解答・答え合わせをしたときはそのまま）
   let toolsQ = null;
-  function toolsHtml(q, locked) {
+  function toolsHtml(q, locked, next) {
     if (q !== toolsQ) {
       toolsQ = q;
       Object.assign(calc, { expr: '', prev: '', done: false, err: false });
@@ -1041,6 +1046,7 @@
     return `<div class="tools" id="tools">
         ${calcHtml(q, locked)}
         ${memoHtml()}
+        ${next || ''}
         <div class="fab-row">
           <button type="button" class="fab" data-tool="memo" aria-label="メモ">メモ</button>
           <button type="button" class="fab" data-tool="calc" aria-label="電卓">電卓</button>
