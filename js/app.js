@@ -672,8 +672,8 @@
       case 'startTest': startTest(); break;
       case 'hint': saveTestAnswer(); session.hintLv[session.idx]++; render(); break;
       case 'jump': saveTestAnswer(); session.idx = Number(arg); render(); break;
-      case 'prev': saveTestAnswer(); session.idx--; render(); break;
-      case 'tnext': saveTestAnswer(); session.idx++; render(); break;
+      case 'prev': saveTestAnswer(); session.idx--; render(); window.scrollTo(0, 0); break;
+      case 'tnext': saveTestAnswer(); session.idx++; render(); window.scrollTo(0, 0); break;
       case 'finish': {
         saveTestAnswer();
         const blank = session.answers.filter((a, i) => isBlank(session.list[i], a)).length;
