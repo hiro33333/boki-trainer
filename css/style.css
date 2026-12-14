@@ -581,11 +581,56 @@ main.inner:has(.tools) { padding-bottom: 90px; }
 #gist-status { font-weight: 600; }
 #gist-status.gist-ok { color: #1e7a3c; }
 #gist-status.gist-auth, #gist-status.gist-error { color: #b3261e; }
-/* ---------- PC：電卓・メモ・試算表・整理事項をウィンドウのように動かす・大きさを変える ----------
-   見出しのドラッグで右の列から外れ（JS が .float と位置・大きさを付ける）、端のドラッグで大きさを変える */
+/* ---------- iPad・PC：電卓・メモ・試算表・整理事項をウィンドウのように動かす（PC は大きさも変える） ----------
+   見出しのドラッグで右の列から外れ（JS が .float と位置・大きさを付ける）、PC は端のドラッグで大きさを変える */
 .rs, .tools-reset, .dock-btn { display: none; }
-@media (min-width: 641px) and (min-height: 560px) and (pointer: fine) {
+@media (min-width: 641px) and (min-height: 560px) {
   .tools .tool { position: relative; }
+  /* 開いている道具の見出しは指でドラッグして動かす（ページや列のスクロールにしない） */
+  .tools.calc-on .calc-tool > .tool-head, .tools.memo-on .memo-tool > .tool-head,
+  .tools.given-on .ref-given > .tool-head, .tools.notes-on .ref-notes > .tool-head { touch-action: none; }
+  /* ウィンドウ */
+  .tools .tool.float {
+    position: fixed; z-index: 35; margin: 0; width: auto; max-width: none; max-height: none; align-self: auto;
+    display: flex; flex-direction: column; overflow: hidden; border: 1px solid #c9b8ea; border-radius: 10px;
+    box-shadow: 0 12px 36px rgba(15, 23, 35, .28);
+  }
+  .tools .tool.float > .tool-head { flex: none; padding: 10px 14px; gap: 8px; position: static; }
+  .tools .tool.float .tool-tg { margin: 0 0 0 auto; order: 0; }
+  .tools .tool.float > .tool-head h4 { white-space: nowrap; flex: none; }
+  .tools .tool.float .tool-tg::after { content: "閉じる ✕"; }
+  .tools .tool.float .dock-btn {
+    display: inline-block; margin-left: auto; border: 1px solid #d6c8f0; background: #fff; color: #5b3a99; border-radius: 6px;
+    font-family: inherit; font-size: 12px; padding: 3px 7px; white-space: nowrap; flex: none; cursor: pointer;
+  }
+  .tools .tool.float .dock-btn + .tool-tg { margin-left: 4px; }
+  .tools .tool.float > .tool-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .tools .calc-tool.float { width: var(--tw-z); overflow: visible; }
+  .tools .calc-tool.float > .tool-body { overflow: visible; }
+  .tools .memo-tool.float { min-height: 0; }
+  .tools .memo-tool.float > .tool-body { display: flex; flex-direction: column; overflow: hidden; }
+  .tools .memo-tool.float .memo-canvas, .tools .memo-tool.float .memo-text { flex: 1 1 auto; height: auto; min-height: 40px; }
+  .tools .memo-tool.float .memo-actions { flex: none; }
+  .tools .ref-tool.float > .tool-head { margin-bottom: 0; }
+  .tools .ref-tool.float > .tool-body { padding-top: 8px; }
+  body.tool-dragging { -webkit-user-select: none; user-select: none; }
+  /* ［配置を元に戻す］：ウィンドウにした道具があるときだけ、右の列の下に出す */
+  .tools.has-float .tools-reset {
+    display: block; align-self: flex-end; border: 1px solid #d6c8f0; background: #fff; color: #5b3a99; border-radius: 8px;
+    font-family: inherit; font-size: 12px; padding: 5px 10px; cursor: pointer; box-shadow: 0 2px 8px rgba(15, 23, 35, .12);
+  }
+}
+/* iPad：［右に戻す］［配置を元に戻す］を指で押しやすい大きさにする */
+@media (min-width: 641px) and (min-height: 560px) and (pointer: coarse) {
+  .tools .tool.float .dock-btn { font-size: 14px; padding: 6px 10px; border-radius: 8px; }
+  .tools .tool.float .tool-tg { font-size: 14px; padding: 6px 0 6px 6px; }
+  .tools.has-float .tools-reset { font-size: 14px; padding: 8px 12px; }
+  /* 見出しに入りきらないので、倍率ボタン（メモは 手書き／キーボード）を2段目に回す */
+  .tools .tool.float > .tool-head { flex-wrap: wrap; row-gap: 8px; }
+  .tools .tool.float > .tool-head .zoom, .tools .tool.float > .tool-head .seg-mini { order: 5; margin-left: 0; }
+}
+/* PC（マウス）：つかめる見出しのカーソルと、端をつかんで大きさを変えるつまみ */
+@media (min-width: 641px) and (min-height: 560px) and (pointer: fine) {
   .tools.calc-on .calc-tool > .tool-head, .tools.memo-on .memo-tool > .tool-head,
   .tools.given-on .ref-given > .tool-head, .tools.notes-on .ref-notes > .tool-head { cursor: grab; }
   .tools .tool-head .tool-tg, .tools .tool-head button { cursor: pointer; }
@@ -600,40 +645,11 @@ main.inner:has(.tools) { padding-bottom: 90px; }
   .rs-se { right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize;
     background: linear-gradient(135deg, transparent 55%, #b9a6e0 55%, #b9a6e0 62%, transparent 62%, transparent 72%, #b9a6e0 72%, #b9a6e0 79%, transparent 79%); border-radius: 0 0 10px 0; }
   .rs-sw { left: 0; bottom: 0; width: 16px; height: 16px; cursor: nesw-resize; }
-  /* ウィンドウ */
-  .tools .tool.float {
-    position: fixed; z-index: 35; margin: 0; width: auto; max-width: none; max-height: none; align-self: auto;
-    display: flex; flex-direction: column; overflow: hidden; border: 1px solid #c9b8ea; border-radius: 10px;
-    box-shadow: 0 12px 36px rgba(15, 23, 35, .28);
-  }
-  .tools .tool.float > .tool-head { flex: none; padding: 10px 14px; gap: 8px; position: static; }
-  .tools .tool.float .tool-tg { margin: 0 0 0 auto; order: 0; }
-  .tools .tool.float .tool-tg::after { content: "閉じる ✕"; }
-  .tools .tool.float .dock-btn {
-    display: inline-block; margin-left: auto; border: 1px solid #d6c8f0; background: #fff; color: #5b3a99; border-radius: 6px;
-    font-family: inherit; font-size: 12px; padding: 3px 7px; white-space: nowrap; flex: none;
-  }
   .tools .tool.float .dock-btn:hover { background: #f7f5fc; }
-  .tools .tool.float .dock-btn + .tool-tg { margin-left: 4px; }
-  .tools .tool.float > .tool-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
-  .tools .calc-tool.float { width: var(--tw-z); overflow: visible; }
-  .tools .calc-tool.float > .tool-body { overflow: visible; }
-  .tools .memo-tool.float { min-height: 0; }
-  .tools .memo-tool.float > .tool-body { display: flex; flex-direction: column; overflow: hidden; }
-  .tools .memo-tool.float .memo-canvas, .tools .memo-tool.float .memo-text { flex: 1 1 auto; height: auto; min-height: 40px; }
-  .tools .memo-tool.float .memo-actions { flex: none; }
-  .tools .ref-tool.float > .tool-head { margin-bottom: 0; }
-  .tools .ref-tool.float > .tool-body { padding-top: 8px; }
-  body.tool-dragging { -webkit-user-select: none; user-select: none; }
+  .tools.has-float .tools-reset:hover { background: #f7f5fc; }
   body.drag-move, body.drag-move * { cursor: grabbing !important; }
   body.drag-rs-e *, body.drag-rs-w * { cursor: ew-resize !important; }
   body.drag-rs-s * { cursor: ns-resize !important; }
   body.drag-rs-se * { cursor: nwse-resize !important; }
   body.drag-rs-sw * { cursor: nesw-resize !important; }
-  /* ［配置を元に戻す］：ウィンドウにした道具があるときだけ、右の列の下に出す */
-  .tools.has-float .tools-reset {
-    display: block; align-self: flex-end; border: 1px solid #d6c8f0; background: #fff; color: #5b3a99; border-radius: 8px;
-    font-family: inherit; font-size: 12px; padding: 5px 10px; cursor: pointer; box-shadow: 0 2px 8px rgba(15, 23, 35, .12);
-  }
-  .tools.has-float .tools-reset:hover { background: #f7f5fc; }
 }

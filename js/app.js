@@ -767,7 +767,7 @@
     const on = (k) => !!st[k] && !!t.querySelector(`.tool-head[data-tool="${k}"]`);
     const names = ['calc', 'memo', 'given', 'notes'];
     names.forEach((k) => t.classList.toggle(k + '-on', on(k)));
-    // PC：右の列から外してウィンドウにした道具（開いているときだけ。閉じると右の列のつまみに戻る）
+    // iPad・PC：右の列から外してウィンドウにした道具（開いているときだけ。閉じると右の列のつまみに戻る）
     const fl = (k) => canFloat() && on(k) && !!toolFloat[k];
     names.forEach((k) => {
       const el = toolEl(t, k);
@@ -791,7 +791,7 @@
     if (!t || !toolSide() || !t.classList.contains('memo-on') || t.querySelector('.memo-tool.float')) return;
     const calc = t.querySelector('.calc-tool');
     const maxH = parseFloat(getComputedStyle(t).maxHeight) || window.innerHeight - 88;
-    if (calc.classList.contains('float')) { // PC で電卓をウィンドウにしているときは、右の列の上からメモを置く
+    if (calc.classList.contains('float')) { // 電卓をウィンドウにしているときは、右の列の上からメモを置く
       t.style.setProperty('--memo-h', Math.max(200, Math.min(420, maxH - 60)) + 'px');
       return;
     }
@@ -818,14 +818,14 @@
   }
   window.addEventListener('resize', () => { toolsApply(); memoDraw(); });
 
-  // ----- PC：電卓・メモ・試算表・整理事項をウィンドウのように動かす・大きさを変える -----
-  // 見出しをドラッグすると右の列から外れ、好きな場所に置ける。端（左・右・下・左下・右下）のドラッグで大きさを変える
-  // （電卓は幅に合わせて倍率を変え、高さは中身に合わせる）。位置と大きさは保存し、［配置を元に戻す］で右の列に戻す。
-  // マウス操作の PC だけ（iPad は指のスクロールやメモの手書きとぶつかるので右の列のまま）
-  const floatMq = window.matchMedia('(min-width: 641px) and (min-height: 560px) and (pointer: fine)');
-  const canFloat = () => floatMq.matches;
+  // ----- iPad・PC：電卓・メモ・試算表・整理事項をウィンドウのように動かす・大きさを変える -----
+  // 見出しをドラッグすると右の列から外れ、好きな場所に置ける。位置と大きさは保存し、［配置を元に戻す］で右の列に戻す。
+  // PC（マウス）は端（左・右・下・左下・右下）のドラッグで大きさも変えられる（電卓は幅に合わせて倍率を変え、高さは中身に合わせる）。
+  // iPad（指）は動かすだけ（端のつまみは出さない。大きさは右の列にあったときのまま）
+  const floatMq = window.matchMedia('(min-width: 641px) and (min-height: 560px) and (pointer: fine)'); // 大きさを変えられる画面
+  const canFloat = () => toolsMq.matches;
   let toolFloat = local.get('boki.toolsFloat', {}) || {};
-  let floatZ = 40, fdrag = null, fdragJust = false;
+  let floatZ = 40, fdrag = null, fdragAt = 0, fdragK = '';
   const toolEl = (t, k) => { const h = t.querySelector(`.tool-head[data-tool="${k}"]`); return h && h.closest('.tool'); };
   const FLOAT_MIN = { w: 220, h: 140 };
   // 画面の外に出ないようにする（ブラウザの窓を小さくしたときも見出しが画面に残るように）
@@ -847,19 +847,19 @@
     if (!tool) return;
     if (tool.classList.contains('float')) tool.style.zIndex = ++floatZ; // 触ったウィンドウを手前に
     const k = tool.querySelector('.tool-head').dataset.tool;
-    const rs = e.target.closest('.rs'), head = e.target.closest('.tool-head');
+    const rs = floatMq.matches && e.target.closest('.rs'), head = e.target.closest('.tool-head');
     // 隠しているつまみ・見出しのボタンや［閉じる］は動かさない（クリックとして扱う）
     if (!toolOpen.side[k] || (!rs && (!head || e.target.closest('button, .tool-tg')))) return;
     const r = tool.getBoundingClientRect();
-    fdrag = { k, tool, el: rs || head, pid: e.pointerId, mode: rs ? rs.dataset.rs : 'move', sx: e.clientX, sy: e.clientY, o: { x: r.left, y: r.top, w: r.width, h: r.height }, moved: false };
+    fdrag = { k, tool, el: rs || head, pid: e.pointerId, mode: rs ? rs.dataset.rs : 'move', sx: e.clientX, sy: e.clientY, o: { x: r.left, y: r.top, w: r.width, h: r.height }, moved: false, slop: e.pointerType === 'mouse' ? 5 : 10 };
     e.preventDefault(); // 文字の選択を始めない
   });
   $app.addEventListener('pointermove', (e) => {
     const d = fdrag;
-    if (!d) return;
+    if (!d || e.pointerId !== d.pid) return;
     const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
     if (!d.moved) {
-      if (Math.abs(dx) + Math.abs(dy) < 5) return; // 少し動かしただけならクリック（開閉）のまま
+      if (Math.abs(dx) + Math.abs(dy) < d.slop) return; // 少し動かしただけならクリック（開閉）のまま
       d.moved = true;
       try { d.el.setPointerCapture(d.pid); } catch (err) { /* 取れなくても動く */ }
       if (!toolFloat[d.k]) { // 右の列から外す（今の位置・大きさのまま）
@@ -885,14 +885,14 @@
     floatPlace(d.tool, r, d.k);
     if (d.k === 'memo' && m !== 'move') memoDraw();
   });
-  function fdragEnd() {
+  function fdragEnd(e) {
     const d = fdrag;
+    if (d && e && e.pointerId !== d.pid) return; // 別の指が離れただけ
     fdrag = null;
     if (!d || !d.moved) return;
     document.body.classList.remove('tool-dragging', 'drag-move', 'drag-rs-' + d.mode);
     local.set('boki.toolsFloat', toolFloat);
-    fdragJust = true; // ドラッグの終わりのクリックで開閉しない
-    setTimeout(() => { fdragJust = false; }, 0);
+    fdragAt = Date.now(); fdragK = d.k; // ドラッグの終わりのクリック（タップ）で、動かした道具を開閉しない
     toolsApply();
   }
   $app.addEventListener('pointerup', fdragEnd);
@@ -902,8 +902,7 @@
     local.set('boki.toolsFloat', toolFloat);
     toolsApply();
   }
-  if (floatMq.addEventListener) floatMq.addEventListener('change', toolsApply); else if (floatMq.addListener) floatMq.addListener(toolsApply);
-  // 端をつかんで大きさを変える場所（PC で開いている道具だけ CSS で出す）
+  // 端をつかんで大きさを変える場所（PC で開いている道具だけ CSS で出す。iPad は出さない）
   // ウィンドウの見出しの［右に戻す］（ウィンドウにしているときだけ CSS で出す）
   const dockHtml = (k) => `<button type="button" class="dock-btn" data-dock="${k}" title="右の列に戻す">右に戻す</button>`;
   const rsHtml = () => ['e', 'w', 's', 'se', 'sw'].map((m) => `<span class="rs rs-${m}" data-rs="${m}" aria-hidden="true"></span>`).join('');
@@ -1484,7 +1483,7 @@
     if (dk) { floatReset(dk.dataset.dock); return; }
     const tk = e.target.closest('[data-tool]');
     if (tk) {
-      if (fdragJust) return;
+      if (tk.dataset.tool === fdragK && Date.now() - fdragAt < 350) return;
       if (tk.closest('.tool.float') && !e.target.closest('.tool-tg')) return; // ウィンドウは見出しを押しても閉じない（［閉じる ✕］で閉じる）
       toolToggle(tk.dataset.tool);
       return;
