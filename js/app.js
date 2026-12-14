@@ -187,15 +187,16 @@
 
   // ---------- 入力欄 ----------
   function accountChoices(q) {
-    if (choiceCache[q.id]) return choiceCache[q.id];
+    const key = q.uid || q.id;
+    if (choiceCache[key]) return choiceCache[key];
     const correct = [...new Set(q.debit.concat(q.credit).map((l) => l[0]))];
     const set = new Set(correct.concat(q.dx || []));
     const pool = COST_CATEGORIES.includes(q.cat) ? ACCOUNTS_COST : (q.grade === 2 ? ACCOUNTS_2 : ACCOUNTS_3);
     const target = Math.max(8, set.size + 2);
     for (const a of shuffle(pool)) { if (set.size >= target) break; set.add(a); }
     const rank = (a) => { const i = ACCOUNT_ORDER.indexOf(a); return i < 0 ? Infinity : i; };
-    choiceCache[q.id] = [...set].sort((a, b) => (rank(a) - rank(b)) || a.localeCompare(b, 'ja'));
-    return choiceCache[q.id];
+    choiceCache[key] = [...set].sort((a, b) => (rank(a) - rank(b)) || a.localeCompare(b, 'ja'));
+    return choiceCache[key];
   }
 
   function inputHtml(q, ans, locked) {
@@ -358,7 +359,7 @@
   // ---------- 練習（1問ずつ採点） ----------
   function startPractice(list, title, isReview) {
     if (!list.length) { ask('対象の問題がありません。', 'OK', null); return; }
-    session = { kind: 'practice', title, isReview, list: shuffle(list), idx: 0, ans: null, answered: false, ok: false, correct: 0 };
+    session = { kind: 'practice', title, isReview, list: shuffle(list).map(makeQuestion), idx: 0, ans: null, answered: false, ok: false, correct: 0 };
     go('practice');
   }
 
@@ -436,7 +437,8 @@
   // 問題文に出てくる用語を用語集から拾う（長い用語に含まれる短い用語は除く）
   const termCache = {};
   function termsIn(q) {
-    if (termCache[q.id]) return termCache[q.id];
+    const key = q.uid || q.id;
+    if (termCache[key]) return termCache[key];
     const hits = [];
     GLOSSARY.forEach(([t, d, ...alias]) => {
       for (const k of [t].concat(alias)) {
@@ -447,8 +449,8 @@
     hits.sort((a, b) => (b.end - b.i) - (a.end - a.i));
     const kept = [];
     hits.forEach((h) => { if (!kept.some((k) => k.i <= h.i && h.end <= k.end)) kept.push(h); });
-    termCache[q.id] = kept.sort((a, b) => a.i - b.i);
-    return termCache[q.id];
+    termCache[key] = kept.sort((a, b) => a.i - b.i);
+    return termCache[key];
   }
 
   // 問題文の下の「解き方・用語解説」（正解は含めない）
@@ -470,7 +472,8 @@
   // ---------- ヒント（ヒントあり模擬テスト用） ----------
   const hintCache = {};
   function hintsFor(q) {
-    if (hintCache[q.id]) return hintCache[q.id];
+    const key = q.uid || q.id;
+    if (hintCache[key]) return hintCache[key];
     const cat = catsOf(q.grade).find((c) => c.id === q.cat);
     const hs = [{ title: `分野の要点（${cat.name}）`, html: `<ul>${cat.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` }];
     if (q.type === 'journal') {
@@ -484,7 +487,7 @@
       hs.push({ title: '選択肢をしぼる', html: `<p>${wrong.map((i) => `「${'アイウエオ'[i]}」`).join('と')}は不正解です。</p>` });
     }
     if (q.hint) hs.push({ title: '考え方', html: `<p>${nl(q.hint)}</p>` });
-    hintCache[q.id] = hs;
+    hintCache[key] = hs;
     return hs;
   }
   function hintHtml(q, lv, closed) {
@@ -770,7 +773,7 @@
     const n = Number($app.querySelector('input[name="n"]:checked').value);
     const t = Number($app.querySelector('input[name="t"]:checked').value);
     const hint = $app.querySelector('input[name="mode"]:checked').value === 'hint';
-    const list = shuffle(QUESTIONS.filter((q) => q.grade === state.grade)).slice(0, n);
+    const list = shuffle(QUESTIONS.filter((q) => q.grade === state.grade)).slice(0, n).map(makeQuestion); // 数字は出題のたびに変わる
     session = { kind: 'test', hint, hintLv: list.map(() => 0), hintClosed: list.map(() => []), list, idx: 0, answers: list.map(() => null), start: Date.now(), endAt: t ? Date.now() + t * 60000 * n : null };
     go('test');
   }
@@ -1065,6 +1068,9 @@
     session = null;
     go('home');
   });
+
+  // 動作確認用（画面には影響しない）
+  window.__boki = { session: () => session };
 
   render();
   setSyncState('local');

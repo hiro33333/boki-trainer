@@ -327,7 +327,7 @@ main.inner:has(.tools) { padding-bottom: 90px; }
   .fab-row { display: none; }
   .tool { display: block; max-width: none; max-height: none; overflow: visible; box-shadow: 0 6px 24px rgba(15, 23, 35, .14); border-radius: 10px; }
   .tool-tg::after { content: "隠す ▶"; }
-  .tools:not(.calc-on) .calc-tool, .tools:not(.memo-on) .memo-tool { align-self: flex-end; }
+  .tools:not(.calc-on) .calc-tool, .tools:not(.memo-on) .memo-tool { align-self: flex-end; width: auto; }
   .tools:not(.calc-on) .calc-tool .tool-body, .tools:not(.memo-on) .memo-tool .tool-body,
   .tools:not(.memo-on) .memo-tool .seg-mini { display: none; }
   .tools:not(.calc-on) .calc-tool .tool-tg::after, .tools:not(.memo-on) .memo-tool .tool-tg::after { content: "◀ 表示"; }
