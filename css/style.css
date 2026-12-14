@@ -583,7 +583,8 @@ main.inner:has(.tools) { padding-bottom: 90px; }
 #gist-status.gist-auth, #gist-status.gist-error { color: #b3261e; }
 /* ---------- iPad・PC：電卓・メモ・試算表・整理事項をウィンドウのように動かす（PC は大きさも変える） ----------
    見出しのドラッグで右の列から外れ（JS が .float と位置・大きさを付ける）、PC は端のドラッグで大きさを変える */
-.rs, .tools-reset, .dock-btn { display: none; }
+.rs, .tools-reset, .dock-btn, .dock-ic { display: none; }
+.dock-ic { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 @media (min-width: 641px) and (min-height: 560px) {
   .tools .tool { position: relative; }
   /* 開いている道具の見出しは指でドラッグして動かす（ページや列のスクロールにしない） */
@@ -628,6 +629,20 @@ main.inner:has(.tools) { padding-bottom: 90px; }
   /* 見出しに入りきらないので、倍率ボタン（メモは 手書き／キーボード）を2段目に回す */
   .tools .tool.float > .tool-head { flex-wrap: wrap; row-gap: 8px; }
   .tools .tool.float > .tool-head .zoom, .tools .tool.float > .tool-head .seg-mini { order: 5; margin-left: 0; }
+  /* 試算表・整理事項のウィンドウ：中身に合わせた大きさ（スクロールしなくてよいように。画面に入りきらないときだけ中でスクロール）。
+     見出しは1段にまとめ、［右に戻す］［閉じる］は文字なしの印にする */
+  .tools .ref-tool.float { width: max-content; min-width: 300px; max-width: min(calc(100vw - 16px), 560px); height: auto; }
+  .tools .ref-tool.float > .tool-head { flex-wrap: nowrap; padding: 6px 8px 6px 14px; gap: 6px; }
+  .tools .ref-tool.float > .tool-head .zoom { order: 0; margin-left: 4px; }
+  .tools .ref-tool.float .dock-btn, .tools .ref-tool.float .tool-tg {
+    display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; margin: 0;
+    border: 1px solid #d6c8f0; border-radius: 8px; background: #fff; color: #5b3a99; font-size: 20px; line-height: 1;
+  }
+  .tools .ref-tool.float .dock-btn { margin-left: auto; }
+  .tools .ref-tool.float .dock-btn + .tool-tg { margin-left: 0; }
+  .tools .ref-tool.float .tool-tg::after { content: "✕"; }
+  .tools .ref-tool.float .dock-tx { display: none; }
+  .tools .ref-tool.float .dock-ic { display: block; }
 }
 /* PC（マウス）：つかめる見出しのカーソルと、端をつかんで大きさを変えるつまみ */
 @media (min-width: 641px) and (min-height: 560px) and (pointer: fine) {

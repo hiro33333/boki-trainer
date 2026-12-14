@@ -774,7 +774,7 @@
       if (!el) return;
       el.classList.toggle('float', fl(k));
       if (fl(k)) { floatClamp(toolFloat[k]); floatPlace(el, toolFloat[k], k); }
-      else ['left', 'top', 'width', 'height', 'zIndex'].forEach((p) => { el.style[p] = ''; });
+      else ['left', 'top', 'width', 'height', 'maxHeight', 'zIndex'].forEach((p) => { el.style[p] = ''; });
     });
     // any-on：右の列に開いている道具がある（問題欄の右に列の幅を空ける）
     t.classList.toggle('any-on', names.some((k) => on(k) && !fl(k)));
@@ -837,9 +837,25 @@
     r.y = Math.round(Math.min(Math.max(r.y, 0), vh - 48));
   }
   function floatPlace(el, r, k) {
+    if (floatFits(k)) return floatFit(el, r);
     el.style.left = r.x + 'px';
     el.style.top = r.y + 'px';
     if (k !== 'calc') { el.style.width = r.w + 'px'; el.style.height = r.h + 'px'; } // 電卓の幅は倍率で決まる
+  }
+  // iPad の試算表・整理事項：大きさは変えられないので、中身に合わせた大きさにして（CSS）、
+  // 画面からはみ出さないところまで寄せる（はみ出すほど長いときだけ中でスクロール）
+  const floatFits = (k) => !floatMq.matches && (k === 'given' || k === 'notes');
+  function floatFit(el, r) {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    ['width', 'height', 'maxHeight'].forEach((p) => { el.style[p] = ''; });
+    el.style.left = r.x + 'px';
+    el.style.top = r.y + 'px';
+    const w = el.offsetWidth, h = el.offsetHeight;
+    r.x = Math.round(Math.max(0, Math.min(r.x, vw - w - 8)));
+    r.y = Math.round(Math.max(0, Math.min(r.y, vh - h - 8)));
+    el.style.left = r.x + 'px';
+    el.style.top = r.y + 'px';
+    el.style.maxHeight = (vh - r.y - 8) + 'px';
   }
   $app.addEventListener('pointerdown', (e) => {
     if (!canFloat() || e.button !== 0) return;
@@ -904,7 +920,8 @@
   }
   // 端をつかんで大きさを変える場所（PC で開いている道具だけ CSS で出す。iPad は出さない）
   // ウィンドウの見出しの［右に戻す］（ウィンドウにしているときだけ CSS で出す）
-  const dockHtml = (k) => `<button type="button" class="dock-btn" data-dock="${k}" title="右の列に戻す">右に戻す</button>`;
+  // iPad の試算表・整理事項は文字なしの U ターンの印（CSS で切り替える）
+  const dockHtml = (k) => `<button type="button" class="dock-btn" data-dock="${k}" title="右の列に戻す" aria-label="右の列に戻す"><span class="dock-tx">右に戻す</span><svg class="dock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>`;
   const rsHtml = () => ['e', 'w', 's', 'se', 'sw'].map((m) => `<span class="rs rs-${m}" data-rs="${m}" aria-hidden="true"></span>`).join('');
   // スマホでメモにキーボード入力するとき：キーボードで画面の下が隠れるので、
   // 見えている範囲（visualViewport）にメモを収めて［全部消す］まで見えるようにする
