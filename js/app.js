@@ -869,8 +869,9 @@
             const [label, key, cls] = Array.isArray(k) ? k : [k, k, ''];
             return `<button type="button" class="${cls}" data-calc="${key}" aria-label="${key === 'bs' ? '1文字消す' : key === 'c' ? 'クリア' : label}">${label}</button>`;
           }).join('')}</div>
-          ${locked ? '<button type="button" class="btn small ghost calc-put void" tabindex="-1" aria-hidden="true" disabled>計算結果を入れる</button>'
-            : `<button type="button" class="btn small ghost calc-put" data-calc="put">${je ? '計算結果を金額欄に入れる' : '計算結果を解答欄に入れる'}</button>`}
+          <div class="calc-put-row"><button type="button" class="calc-c2" data-calc="c" aria-label="クリア">C</button>${locked ? '<button type="button" class="btn small ghost calc-put void" tabindex="-1" aria-hidden="true" disabled>計算結果を入れる</button>'
+            : `<button type="button" class="btn small ghost calc-put" data-calc="put">${je ? '計算結果を金額欄に入れる' : '計算結果を解答欄に入れる'}</button>`}</div>
+          <!-- .calc-c2：PC だけ「0」の下にもう1つ C を出す（ほかの画面では出さない） -->
           ${je && !locked ? '<p class="calc-note" id="calc-note">最後にタップした金額欄に入ります。</p>' : '<p class="calc-note void" aria-hidden="true">最後にタップした金額欄に入ります。</p>'}
           <!-- .void：iPad 縦・PC では見えない形で場所だけ取り、問題の種類や解答後でも電卓の高さを変えない（ほかの画面では出さない） -->
         </div>
