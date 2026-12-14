@@ -581,3 +581,59 @@ main.inner:has(.tools) { padding-bottom: 90px; }
 #gist-status { font-weight: 600; }
 #gist-status.gist-ok { color: #1e7a3c; }
 #gist-status.gist-auth, #gist-status.gist-error { color: #b3261e; }
+/* ---------- PC：電卓・メモ・試算表・整理事項をウィンドウのように動かす・大きさを変える ----------
+   見出しのドラッグで右の列から外れ（JS が .float と位置・大きさを付ける）、端のドラッグで大きさを変える */
+.rs, .tools-reset, .dock-btn { display: none; }
+@media (min-width: 641px) and (min-height: 560px) and (pointer: fine) {
+  .tools .tool { position: relative; }
+  .tools.calc-on .calc-tool > .tool-head, .tools.memo-on .memo-tool > .tool-head,
+  .tools.given-on .ref-given > .tool-head, .tools.notes-on .ref-notes > .tool-head { cursor: grab; }
+  .tools .tool-head .tool-tg, .tools .tool-head button { cursor: pointer; }
+  /* 端のつまみ（開いている道具だけ） */
+  .tools.calc-on .calc-tool > .rs, .tools.memo-on .memo-tool > .rs,
+  .tools.given-on .ref-given > .rs, .tools.notes-on .ref-notes > .rs { display: block; }
+  .tools.calc-on .calc-tool > .rs-s { display: none; } /* 電卓の高さは中身で決まる */
+  .rs { position: absolute; z-index: 3; }
+  .rs-e { top: 12px; right: 0; bottom: 14px; width: 7px; cursor: ew-resize; }
+  .rs-w { top: 12px; left: 0; bottom: 14px; width: 7px; cursor: ew-resize; }
+  .rs-s { left: 14px; right: 14px; bottom: 0; height: 7px; cursor: ns-resize; }
+  .rs-se { right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize;
+    background: linear-gradient(135deg, transparent 55%, #b9a6e0 55%, #b9a6e0 62%, transparent 62%, transparent 72%, #b9a6e0 72%, #b9a6e0 79%, transparent 79%); border-radius: 0 0 10px 0; }
+  .rs-sw { left: 0; bottom: 0; width: 16px; height: 16px; cursor: nesw-resize; }
+  /* ウィンドウ */
+  .tools .tool.float {
+    position: fixed; z-index: 35; margin: 0; width: auto; max-width: none; max-height: none; align-self: auto;
+    display: flex; flex-direction: column; overflow: hidden; border: 1px solid #c9b8ea; border-radius: 10px;
+    box-shadow: 0 12px 36px rgba(15, 23, 35, .28);
+  }
+  .tools .tool.float > .tool-head { flex: none; padding: 10px 14px; gap: 8px; position: static; }
+  .tools .tool.float .tool-tg { margin: 0 0 0 auto; order: 0; }
+  .tools .tool.float .tool-tg::after { content: "閉じる ✕"; }
+  .tools .tool.float .dock-btn {
+    display: inline-block; margin-left: auto; border: 1px solid #d6c8f0; background: #fff; color: #5b3a99; border-radius: 6px;
+    font-family: inherit; font-size: 12px; padding: 3px 7px; white-space: nowrap; flex: none;
+  }
+  .tools .tool.float .dock-btn:hover { background: #f7f5fc; }
+  .tools .tool.float .dock-btn + .tool-tg { margin-left: 4px; }
+  .tools .tool.float > .tool-body { flex: 1 1 auto; min-height: 0; overflow: auto; }
+  .tools .calc-tool.float { width: var(--tw-z); overflow: visible; }
+  .tools .calc-tool.float > .tool-body { overflow: visible; }
+  .tools .memo-tool.float { min-height: 0; }
+  .tools .memo-tool.float > .tool-body { display: flex; flex-direction: column; overflow: hidden; }
+  .tools .memo-tool.float .memo-canvas, .tools .memo-tool.float .memo-text { flex: 1 1 auto; height: auto; min-height: 40px; }
+  .tools .memo-tool.float .memo-actions { flex: none; }
+  .tools .ref-tool.float > .tool-head { margin-bottom: 0; }
+  .tools .ref-tool.float > .tool-body { padding-top: 8px; }
+  body.tool-dragging { -webkit-user-select: none; user-select: none; }
+  body.drag-move, body.drag-move * { cursor: grabbing !important; }
+  body.drag-rs-e *, body.drag-rs-w * { cursor: ew-resize !important; }
+  body.drag-rs-s * { cursor: ns-resize !important; }
+  body.drag-rs-se * { cursor: nwse-resize !important; }
+  body.drag-rs-sw * { cursor: nesw-resize !important; }
+  /* ［配置を元に戻す］：ウィンドウにした道具があるときだけ、右の列の下に出す */
+  .tools.has-float .tools-reset {
+    display: block; align-self: flex-end; border: 1px solid #d6c8f0; background: #fff; color: #5b3a99; border-radius: 8px;
+    font-family: inherit; font-size: 12px; padding: 5px 10px; cursor: pointer; box-shadow: 0 2px 8px rgba(15, 23, 35, .12);
+  }
+  .tools.has-float .tools-reset:hover { background: #f7f5fc; }
+}

@@ -767,7 +767,18 @@
     const on = (k) => !!st[k] && !!t.querySelector(`.tool-head[data-tool="${k}"]`);
     const names = ['calc', 'memo', 'given', 'notes'];
     names.forEach((k) => t.classList.toggle(k + '-on', on(k)));
-    t.classList.toggle('any-on', names.some(on));
+    // PC：右の列から外してウィンドウにした道具（開いているときだけ。閉じると右の列のつまみに戻る）
+    const fl = (k) => canFloat() && on(k) && !!toolFloat[k];
+    names.forEach((k) => {
+      const el = toolEl(t, k);
+      if (!el) return;
+      el.classList.toggle('float', fl(k));
+      if (fl(k)) { floatClamp(toolFloat[k]); floatPlace(el, toolFloat[k], k); }
+      else ['left', 'top', 'width', 'height', 'zIndex'].forEach((p) => { el.style[p] = ''; });
+    });
+    // any-on：右の列に開いている道具がある（問題欄の右に列の幅を空ける）
+    t.classList.toggle('any-on', names.some((k) => on(k) && !fl(k)));
+    t.classList.toggle('has-float', canFloat() && Object.keys(toolFloat).length > 0);
     t.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-expanded', String(!!st[b.dataset.tool])));
     memoFitHeight();
     memoShowMode();
@@ -777,13 +788,17 @@
   // 実際に使うかどうかは CSS の @media で決まる（--memo-h を使う画面だけ効く）
   function memoFitHeight() {
     const t = document.getElementById('tools');
-    if (!t || !toolSide() || !t.classList.contains('memo-on')) return;
+    if (!t || !toolSide() || !t.classList.contains('memo-on') || t.querySelector('.memo-tool.float')) return;
     const calc = t.querySelector('.calc-tool');
+    const maxH = parseFloat(getComputedStyle(t).maxHeight) || window.innerHeight - 88;
+    if (calc.classList.contains('float')) { // PC で電卓をウィンドウにしているときは、右の列の上からメモを置く
+      t.style.setProperty('--memo-h', Math.max(200, Math.min(420, maxH - 60)) + 'px');
+      return;
+    }
     const shown = t.classList.contains('calc-on');
     if (!shown) t.classList.add('calc-on'); // 隠しているときも一瞬だけ開いた状態にして高さを測る（画面には出ない）
     const calcH = calc.offsetHeight;
     if (!shown) t.classList.remove('calc-on');
-    const maxH = parseFloat(getComputedStyle(t).maxHeight) || window.innerHeight - 88;
     t.style.setProperty('--memo-h', Math.max(200, Math.min(calcH, maxH - calcH - 10)) + 'px');
   }
   function toolToggle(name) {
@@ -794,12 +809,104 @@
     toolsApply();
     // iPad・PC：右の列の下のほうにある試算表・整理事項を開いたら、列をスクロールして見えるようにする
     const t = document.getElementById('tools'), el = t && t.querySelector('.ref-' + name);
-    if (side && st[name] && el) {
+    if (side && st[name] && el && !el.classList.contains('float')) {
       const top = el.offsetTop - t.offsetTop;
       t.scrollTop = Math.min(top, Math.max(t.scrollTop, top + el.offsetHeight - t.clientHeight));
     }
+    const w = t && toolEl(t, name);
+    if (w && w.classList.contains('float')) w.style.zIndex = ++floatZ; // 開いたウィンドウをいちばん手前に
   }
-  window.addEventListener('resize', () => { memoFitHeight(); memoDraw(); });
+  window.addEventListener('resize', () => { toolsApply(); memoDraw(); });
+
+  // ----- PC：電卓・メモ・試算表・整理事項をウィンドウのように動かす・大きさを変える -----
+  // 見出しをドラッグすると右の列から外れ、好きな場所に置ける。端（左・右・下・左下・右下）のドラッグで大きさを変える
+  // （電卓は幅に合わせて倍率を変え、高さは中身に合わせる）。位置と大きさは保存し、［配置を元に戻す］で右の列に戻す。
+  // マウス操作の PC だけ（iPad は指のスクロールやメモの手書きとぶつかるので右の列のまま）
+  const floatMq = window.matchMedia('(min-width: 641px) and (min-height: 560px) and (pointer: fine)');
+  const canFloat = () => floatMq.matches;
+  let toolFloat = local.get('boki.toolsFloat', {}) || {};
+  let floatZ = 40, fdrag = null, fdragJust = false;
+  const toolEl = (t, k) => { const h = t.querySelector(`.tool-head[data-tool="${k}"]`); return h && h.closest('.tool'); };
+  const FLOAT_MIN = { w: 220, h: 140 };
+  // 画面の外に出ないようにする（ブラウザの窓を小さくしたときも見出しが画面に残るように）
+  function floatClamp(r) {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    if (r.w) r.w = Math.max(FLOAT_MIN.w, Math.min(r.w, vw - 16));
+    if (r.h) r.h = Math.max(FLOAT_MIN.h, Math.min(r.h, vh - 16));
+    r.x = Math.round(Math.min(Math.max(r.x, 0), vw - Math.min(r.w || 160, 160)));
+    r.y = Math.round(Math.min(Math.max(r.y, 0), vh - 48));
+  }
+  function floatPlace(el, r, k) {
+    el.style.left = r.x + 'px';
+    el.style.top = r.y + 'px';
+    if (k !== 'calc') { el.style.width = r.w + 'px'; el.style.height = r.h + 'px'; } // 電卓の幅は倍率で決まる
+  }
+  $app.addEventListener('pointerdown', (e) => {
+    if (!canFloat() || e.button !== 0) return;
+    const tool = e.target.closest && e.target.closest('#tools .tool');
+    if (!tool) return;
+    if (tool.classList.contains('float')) tool.style.zIndex = ++floatZ; // 触ったウィンドウを手前に
+    const k = tool.querySelector('.tool-head').dataset.tool;
+    const rs = e.target.closest('.rs'), head = e.target.closest('.tool-head');
+    // 隠しているつまみ・見出しのボタンや［閉じる］は動かさない（クリックとして扱う）
+    if (!toolOpen.side[k] || (!rs && (!head || e.target.closest('button, .tool-tg')))) return;
+    const r = tool.getBoundingClientRect();
+    fdrag = { k, tool, el: rs || head, pid: e.pointerId, mode: rs ? rs.dataset.rs : 'move', sx: e.clientX, sy: e.clientY, o: { x: r.left, y: r.top, w: r.width, h: r.height }, moved: false };
+    e.preventDefault(); // 文字の選択を始めない
+  });
+  $app.addEventListener('pointermove', (e) => {
+    const d = fdrag;
+    if (!d) return;
+    const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+    if (!d.moved) {
+      if (Math.abs(dx) + Math.abs(dy) < 5) return; // 少し動かしただけならクリック（開閉）のまま
+      d.moved = true;
+      try { d.el.setPointerCapture(d.pid); } catch (err) { /* 取れなくても動く */ }
+      if (!toolFloat[d.k]) { // 右の列から外す（今の位置・大きさのまま）
+        toolFloat[d.k] = d.k === 'calc' ? { x: d.o.x, y: d.o.y } : { x: d.o.x, y: d.o.y, w: d.o.w, h: d.o.h };
+        toolsApply();
+      }
+      d.tool.style.zIndex = ++floatZ;
+      document.body.classList.add('tool-dragging', d.mode === 'move' ? 'drag-move' : 'drag-rs-' + d.mode);
+    }
+    const r = toolFloat[d.k], o = d.o, m = d.mode;
+    if (m === 'move') { r.x = o.x + dx; r.y = o.y + dy; }
+    else if (d.k === 'calc') {
+      // 電卓：幅から倍率を決める（左の端を動かしたときは右の端をそのままにする）
+      const tw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw')) || 326;
+      zoomTo('calc', Math.round(((m.includes('w') ? o.w - dx : o.w + dx) / tw) * 100));
+      if (m.includes('w')) r.x = o.x + o.w - d.tool.getBoundingClientRect().width;
+    } else {
+      if (m.includes('e')) r.w = Math.max(FLOAT_MIN.w, o.w + dx);
+      if (m.includes('w')) { r.w = Math.max(FLOAT_MIN.w, o.w - dx); r.x = o.x + o.w - r.w; }
+      if (m.includes('s')) r.h = Math.max(FLOAT_MIN.h, o.h + dy);
+    }
+    floatClamp(r);
+    floatPlace(d.tool, r, d.k);
+    if (d.k === 'memo' && m !== 'move') memoDraw();
+  });
+  function fdragEnd() {
+    const d = fdrag;
+    fdrag = null;
+    if (!d || !d.moved) return;
+    document.body.classList.remove('tool-dragging', 'drag-move', 'drag-rs-' + d.mode);
+    local.set('boki.toolsFloat', toolFloat);
+    fdragJust = true; // ドラッグの終わりのクリックで開閉しない
+    setTimeout(() => { fdragJust = false; }, 0);
+    toolsApply();
+  }
+  $app.addEventListener('pointerup', fdragEnd);
+  $app.addEventListener('pointercancel', fdragEnd);
+  function floatReset(k) {
+    if (k) delete toolFloat[k]; else toolFloat = {};
+    local.set('boki.toolsFloat', toolFloat);
+    toolsApply();
+  }
+  if (floatMq.addEventListener) floatMq.addEventListener('change', toolsApply); else if (floatMq.addListener) floatMq.addListener(toolsApply);
+  // 端をつかんで大きさを変える場所（PC で開いている道具だけ CSS で出す）
+  // ウィンドウの見出しの［右に戻す］（ウィンドウにしているときだけ CSS で出す）
+  const dockHtml = (k) => `<button type="button" class="dock-btn" data-dock="${k}" title="右の列に戻す">右に戻す</button>`;
+  const rsHtml = () => ['e', 'w', 's', 'se', 'sw'].map((m) => `<span class="rs rs-${m}" data-rs="${m}" aria-hidden="true"></span>`).join('');
   // スマホでメモにキーボード入力するとき：キーボードで画面の下が隠れるので、
   // 見えている範囲（visualViewport）にメモを収めて［全部消す］まで見えるようにする
   const vv = window.visualViewport;
@@ -845,7 +952,10 @@
   const zoomHtml = (name, label) => `<span class="zoom" data-zoom-box="${name}" role="group" aria-label="${label}の大きさ">
       <button type="button" data-zoom="${name}:-5" aria-label="${label}を小さく">−</button><button type="button" class="zoom-v" data-zoom="${name}:0" aria-label="${label}の大きさを100%に戻す">${zoom[name]}%</button><button type="button" data-zoom="${name}:5" aria-label="${label}を大きく">＋</button></span>`;
   function zoomSet(name, d) {
-    zoom[name] = d === 0 ? 100 : Math.min(ZOOM_MAX, Math.max(ZOOM_MIN[name], zoom[name] + d));
+    zoomTo(name, d === 0 ? 100 : zoom[name] + d);
+  }
+  function zoomTo(name, v) {
+    zoom[name] = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN[name], v));
     local.set('boki.zoom', zoom);
     zoomVars();
     const t = document.getElementById('tools');
@@ -927,12 +1037,13 @@
     return `<section class="tool memo-tool" aria-label="メモ">
         <div class="tool-head" data-tool="memo" role="button" tabindex="0"><h4>メモ</h4>
           <span class="seg-mini"><button type="button" data-memo="hand">手書き</button><button type="button" data-memo="text">キーボード</button></span>
-          <span class="tool-tg"></span></div>
+          ${dockHtml('memo')}<span class="tool-tg"></span></div>
         <div class="tool-body">
           <canvas id="memo-canvas" class="memo-canvas" aria-label="手書きメモ"></canvas>
           <textarea id="memo-text" class="memo-text" placeholder="計算の途中や気づいたことをメモ" aria-label="メモ">${esc(memo.text)}</textarea>
           <div class="memo-actions">${zoomHtml('memo', 'メモの文字')}<button type="button" class="btn small ghost" data-memo="undo">1つ戻す</button><button type="button" class="btn small ghost" data-memo="clear">全部消す</button></div>
         </div>
+        ${rsHtml()}
       </section>`;
   }
 
@@ -1040,7 +1151,7 @@
       '7', '8', '9', ['×', '×', 'op'], '4', '5', '6', ['−', '−', 'op'],
       '1', '2', '3', ['+', '+', 'op'], '0', '00', '.', ['=', '=', 'eq']];
     return `<section class="tool calc-tool" id="calc" aria-label="電卓">
-        <div class="tool-head" data-tool="calc" role="button" tabindex="0"><h4>電卓</h4>${zoomHtml('calc', '電卓')}<span class="tool-tg"></span></div>
+        <div class="tool-head" data-tool="calc" role="button" tabindex="0"><h4>電卓</h4>${zoomHtml('calc', '電卓')}${dockHtml('calc')}<span class="tool-tg"></span></div>
         <div class="tool-body calc-body">
           <div class="calc-disp"><div class="calc-expr" id="calc-expr"></div><div class="calc-val" id="calc-val">0</div></div>
           <div class="calc-keys">${keys.map((k) => {
@@ -1053,6 +1164,7 @@
           ${je && !locked ? '<p class="calc-note" id="calc-note">最後にタップした金額欄に入ります。</p>' : '<p class="calc-note void" aria-hidden="true">最後にタップした金額欄に入ります。</p>'}
           <!-- .void：iPad 縦・PC では見えない形で場所だけ取り、問題の種類や解答後でも電卓の高さを変えない（ほかの画面では出さない） -->
         </div>
+        ${rsHtml()}
       </section>`;
   }
 
@@ -1076,8 +1188,9 @@
   }
   function refHtml(p) {
     return `<section class="tool ref-tool ref-${p.key}" aria-label="${esc(p.name)}">
-        <div class="tool-head" data-tool="${p.key}" role="button" tabindex="0"><h4><span class="nm-long">${esc(p.name)}</span><span class="nm-short">${esc(p.fab)}</span></h4>${zoomHtml('ref', '資料')}<span class="tool-tg"></span></div>
+        <div class="tool-head" data-tool="${p.key}" role="button" tabindex="0"><h4><span class="nm-long">${esc(p.name)}</span><span class="nm-short">${esc(p.fab)}</span></h4>${zoomHtml('ref', '資料')}${dockHtml(p.key)}<span class="tool-tg"></span></div>
         <div class="tool-body ref-body${p.key === 'given' && p.name !== '問題の資料' ? ' one' : ''}">${p.html}</div>
+        ${rsHtml()}
       </section>`;
   }
   function toolsHtml(q, locked, next) {
@@ -1095,6 +1208,7 @@
         ${calcHtml(q, locked)}
         ${memoHtml()}
         ${refs.map(refHtml).join('')}
+        <button type="button" class="tools-reset" data-tools-reset>配置を元に戻す</button>
         ${next || ''}
         <div class="fab-row">
           ${refs.map((p) => `<button type="button" class="fab${p.fab.length >= 4 ? ' fab-sm' : ''}" data-tool="${p.key}" aria-label="${esc(p.name)}">${esc(p.fab)}</button>`).join('')}
@@ -1365,8 +1479,16 @@
     if (mk) { memoAct(mk.dataset.memo); return; }
     const zk = e.target.closest('[data-zoom]');
     if (zk) { const [n, d] = zk.dataset.zoom.split(':'); zoomSet(n, Number(d)); return; }
+    if (e.target.closest('[data-tools-reset]')) { floatReset(); return; }
+    const dk = e.target.closest('[data-dock]');
+    if (dk) { floatReset(dk.dataset.dock); return; }
     const tk = e.target.closest('[data-tool]');
-    if (tk) { toolToggle(tk.dataset.tool); return; }
+    if (tk) {
+      if (fdragJust) return;
+      if (tk.closest('.tool.float') && !e.target.closest('.tool-tg')) return; // ウィンドウは見出しを押しても閉じない（［閉じる ✕］で閉じる）
+      toolToggle(tk.dataset.tool);
+      return;
+    }
     const el = e.target.closest('[data-act]');
     if (!el || el.disabled) return;
     const act = el.dataset.act, arg = el.dataset.arg;
