@@ -476,8 +476,23 @@
         ${q.type === 'sheet' ? sheetFeedback(q, ans) : `${ok ? '' : `<div class="fb-block"><h4>あなたの解答</h4>${userAnswerHtml(q, ans)}</div>`}
         <div class="fb-block"><h4>正解</h4>${correctAnswerHtml(q)}</div>`}
         ${q.type === 'journal' ? `<div class="fb-block"><h4>仕訳の読み方</h4>${whyHtml(q)}</div>` : ''}
-        <div class="fb-block"><h4>解説</h4><p>${nl(q.exp)}</p></div>
+        <div class="fb-block"><h4>解説</h4>${expHtml(q.exp)}</div>
       </div>`;
+  }
+
+  // 解説：「【見出し】」だけの行は見出し、「・」で始まる行は箇条書き、それ以外は段落
+  function expHtml(s) {
+    const lines = String(s || '').split('\n');
+    if (!lines.some((l) => /^【.+】$/.test(l))) return `<p>${nl(s)}</p>`;
+    let html = '', list = [];
+    const flush = () => { if (list.length) { html += `<ul>${list.join('')}</ul>`; list = []; } };
+    lines.forEach((l) => {
+      if (/^【.+】$/.test(l)) { flush(); html += `<h5>${esc(l.slice(1, -1))}</h5>`; }
+      else if (l.startsWith('・')) list.push(`<li>${esc(l.slice(1))}</li>`);
+      else if (l) { flush(); html += `<p>${esc(l)}</p>`; }
+    });
+    flush();
+    return `<div class="exp">${html}</div>`;
   }
 
   function sheetFeedback(q, ans) {

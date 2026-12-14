@@ -192,6 +192,11 @@ select:disabled, input:disabled { background: #fafbfc; color: var(--text); opaci
 .fb-block p { margin: 0; }
 .fb-block table.je { background: #fff; min-width: 0; }
 .ans-text { font-weight: 600; }
+.exp { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 4px 12px 10px; font-size: 15px; }
+.exp h5 { margin: 10px 0 2px; font-size: 13px; color: var(--primary); }
+.exp p { margin: 0 0 4px; }
+.exp ul { margin: 0 0 4px; padding-left: 1.2em; }
+.exp li { margin-bottom: 2px; }
 
 /* ヒント */
 .hints { margin: -6px 0 18px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
