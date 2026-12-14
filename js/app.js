@@ -585,6 +585,31 @@
     toolsApply();
   }
   window.addEventListener('resize', () => memoDraw());
+  // スマホでメモにキーボード入力するとき：キーボードで画面の下が隠れるので、
+  // 見えている範囲（visualViewport）にメモを収めて［全部消す］まで見えるようにする
+  const vv = window.visualViewport;
+  let vvFull = vv ? vv.height : 0, vvW = vv ? vv.width : 0;
+  function memoKbFit() {
+    const t = document.getElementById('tools');
+    if (!vv || !t) return;
+    const ta = document.getElementById('memo-text');
+    const typing = !toolSide() && !!ta && document.activeElement === ta;
+    if (vv.width !== vvW) { vvW = vv.width; vvFull = typing ? 0 : vv.height; } // 画面の向きが変わった
+    if (!typing) vvFull = Math.max(vvFull, vv.height);
+    const kb = typing && vv.height < vvFull - 120; // 見える高さが大きく減った＝キーボードが出ている
+    t.classList.toggle('kb', kb);
+    if (kb) {
+      t.style.setProperty('--kb-top', Math.round(vv.offsetTop + 8) + 'px');
+      t.style.setProperty('--kb-h', Math.round(vv.height - 16) + 'px');
+    }
+  }
+  if (vv) { vv.addEventListener('resize', memoKbFit); vv.addEventListener('scroll', memoKbFit); }
+  $app.addEventListener('focusin', memoKbFit);
+  $app.addEventListener('focusout', () => setTimeout(memoKbFit, 0));
+  // ［1つ戻す］［全部消す］などを押してもメモからフォーカスが外れない（キーボードが閉じて位置がずれない）ようにする
+  $app.addEventListener('mousedown', (e) => {
+    if (e.target.closest && e.target.closest('#tools .memo-actions button, #tools .seg-mini button') && document.activeElement && document.activeElement.id === 'memo-text') e.preventDefault();
+  });
   if (toolsMq.addEventListener) toolsMq.addEventListener('change', toolsApply); else if (toolsMq.addListener) toolsMq.addListener(toolsApply);
 
   // ----- メモ（手書き／キーボード） -----

@@ -345,6 +345,12 @@ main.inner:has(.tools) { padding-bottom: 90px; }
 .memo-text:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-l); }
 .memo-canvas[hidden], .memo-text[hidden], .memo-actions [hidden] { display: none; }
 .memo-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; }
+/* スマホでキーボードを出したとき（JS が .kb を付ける）：見えている範囲にメモを収め、［全部消す］まで見えるようにする */
+.tools.kb { top: var(--kb-top, 8px); bottom: auto; }
+.tools.kb .fab-row { display: none; }
+.tools.kb .memo-tool { height: var(--kb-h, 50vh); max-height: none; display: flex; flex-direction: column; overflow: hidden; }
+.tools.kb .memo-tool .tool-body { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+.tools.kb .memo-text { flex: 1 1 auto; height: auto; min-height: 44px; resize: none; }
 
 @media (min-width: 641px) and (min-height: 560px) {
   :root { --tw: 272px; }
@@ -359,14 +365,13 @@ main.inner:has(.tools) { padding-bottom: 90px; }
   .tools:not(.calc-on) .calc-tool .tool-body, .tools:not(.memo-on) .memo-tool .tool-body,
   .tools:not(.memo-on) .memo-tool .seg-mini { display: none; }
   .tools:not(.calc-on) .calc-tool .tool-tg::after, .tools:not(.memo-on) .memo-tool .tool-tg::after { content: "◀ 表示"; }
-  /* 電卓もメモも隠しているときは、画面の右端に細い縦のつまみだけを出す（問題文に重ならないように） */
-  .tools:not(.any-on) { width: 36px; right: 0; gap: 8px; overflow: visible; }
-  .tools:not(.any-on) .tool { width: 36px; align-self: stretch; border-right: 0; border-radius: 10px 0 0 10px; }
-  .tools:not(.any-on) .tool-head { flex-direction: column; align-items: center; padding: 12px 0; gap: 6px; }
-  .tools:not(.any-on) .tool-head h4 { width: 1em; line-height: 1.25; text-align: center; word-break: break-all; }
+  /* 電卓もメモも隠しているときは、画面の右端に小さなつまみ「◀ 電卓」だけを出す（問題文に重ならないように） */
+  .tools:not(.any-on) { width: max-content; right: 0; gap: 8px; overflow: visible; align-items: stretch; }
+  .tools:not(.any-on) .tool { width: auto; align-self: stretch; border-right: 0; border-radius: 10px 0 0 10px; }
+  .tools:not(.any-on) .tool-head { padding: 9px 10px 9px 10px; gap: 5px; }
   .tools:not(.any-on) .calc-tool .tool-tg::after, .tools:not(.any-on) .memo-tool .tool-tg::after { content: "◀"; }
-  .tools:not(.any-on) .tool-tg { margin: 0; }
-  main.inner:has(.tools:not(.any-on)), body:has(.tools:not(.any-on)) .site-footer { margin-right: max(40px, calc((100% - 860px) / 2)); }
+  .tools:not(.any-on) .tool-tg { margin: 0; order: -1; }
+  main.inner:has(.tools:not(.any-on)), body:has(.tools:not(.any-on)) .site-footer { margin-right: max(80px, calc((100% - 860px) / 2)); }
   .calc-keys button { padding: 7px 0; font-size: 18px; }
   .calc-disp { padding: 4px 10px; margin-bottom: 6px; }
   .calc-val { font-size: 24px; }
@@ -398,6 +403,12 @@ main.inner:has(.tools) { padding-bottom: 90px; }
   .tool-head { padding: 8px 14px; }
   .tools.memo-on .memo-tool { min-height: 200px; }
   .memo-canvas, .memo-text { min-height: 110px; }
+}
+/* iPad 縦など縦長の画面：電卓とメモを両方出すときは、メモを電卓と同じ高さにそろえる
+   （grid の行を 1fr にすると、2つの行が高い方＝電卓の高さにそろう） */
+@media (min-width: 641px) and (min-height: 560px) and (orientation: portrait) {
+  .tools.calc-on.memo-on { display: grid; grid-auto-rows: 1fr; height: auto; }
+  .tools.calc-on.memo-on .memo-tool { min-height: 0; }
 }
 /* iPad 縦など、道具パネルを出すと仕訳欄が狭くなるときは借方・貸方を縦に並べる */
 @media (min-width: 641px) and (max-width: 940px) and (min-height: 560px) {
