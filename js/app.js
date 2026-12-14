@@ -253,8 +253,14 @@
     const qs = QUESTIONS.filter((q) => q.grade === g && q.cat === cat);
     let mastered = 0, a = 0, c = 0, fresh = 0;
     qs.forEach((q) => { const s = stats[q.id]; if (s) { a += s.a; c += s.c; if (s.last) mastered++; } else fresh++; });
-    return { total: qs.length, mastered, fresh, rate: a ? Math.round((c / a) * 100) : null };
+    return { total: qs.length, mastered, fresh, wrong: qs.length - mastered - fresh, rate: a ? Math.round((c / a) * 100) : null };
   }
+  // ゲージ：青＝直近の解答が正解、ピンク＝直近の解答が不正解、灰色＝未回答
+  function gaugeHtml(ok, ng, total, cls) {
+    const w = (n) => (total ? (n / total) * 100 : 0);
+    return `<div class="progress gauge ${cls || ''}" title="正解 ${ok}問・間違い ${ng}問・未回答 ${total - ok - ng}問"><div style="width:${w(ok)}%"></div><div class="ng" style="width:${w(ng)}%"></div></div>`;
+  }
+  const gaugeLegend = '<p class="gauge-legend"><span class="lg-ok"></span>正解<span class="lg-ng"></span>間違い<span class="lg-no"></span>未回答<small>（それぞれ直近の解答）</small></p>';
 
   // ---------- 出題の選び方（問題数・未回答を優先） ----------
   const PR_KEY = 'boki.practiceOpts';
@@ -488,7 +494,8 @@
           <div class="stat"><div class="stat-v">${s.rate == null ? '—' : s.rate + '<small>%</small>'}</div><div class="stat-l">正答率（全解答）</div></div>
           <div class="stat"><div class="stat-v">${last ? last.score + '<small>点</small>' : '—'}</div><div class="stat-l">前回の模擬テスト</div></div>
         </div>
-        <div class="progress"><div style="width:${s.total ? (s.mastered / s.total) * 100 : 0}%"></div></div>
+        ${gaugeHtml(s.mastered, s.wrong, s.total)}
+        ${gaugeLegend}
       </section>
       <section class="menu">
         <button class="menu-card" data-act="nav" data-arg="cats">
@@ -512,13 +519,14 @@
     return `
       <div class="page-head"><button class="back" data-act="nav" data-arg="home">← ホーム</button><h2>${g}級　分野別に学習</h2></div>
       ${practiceOptsHtml()}
+      ${gaugeLegend}
       <div class="cat-actions"><button class="btn" data-act="practice" data-arg="all">全分野から練習する</button> <span class="muted small">未回答 ${gs.total - gs.done}問</span></div>
       <div class="cat-list">
         ${catsOf(g).map((c) => {
           const s = catSummary(g, c.id);
           return `<div class="cat-card">
-            <div class="cat-top"><h3>${esc(c.name)}</h3><span class="muted">${s.mastered}/${s.total}問 正解${s.rate == null ? '' : `・正答率${s.rate}%`}${s.fresh ? `・未回答${s.fresh}問` : ''}</span></div>
-            <div class="progress thin"><div style="width:${s.total ? (s.mastered / s.total) * 100 : 0}%"></div></div>
+            <div class="cat-top"><h3>${esc(c.name)}</h3><span class="muted">${s.mastered}/${s.total}問 正解${s.wrong ? `・<span class="ng-t">間違い${s.wrong}問</span>` : ''}${s.rate == null ? '' : `・正答率${s.rate}%`}${s.fresh ? `・未回答${s.fresh}問` : ''}</span></div>
+            ${gaugeHtml(s.mastered, s.wrong, s.total, 'thin')}
             <div class="cat-btns"><button class="btn ghost small" data-act="points" data-arg="${c.id}">要点を見る</button><button class="btn small" data-act="practice" data-arg="${c.id}">練習する</button></div>
           </div>`;
         }).join('')}
@@ -1137,7 +1145,8 @@
       <div class="page-head"><button class="back" data-act="nav" data-arg="home">← ホーム</button><h2>${g}級　成績</h2></div>
       <div class="card">
         <h3>分野別の進み具合</h3>
-        <table class="simple">${catsOf(g).map((c) => { const s = catSummary(g, c.id); return `<tr><td>${esc(c.name)}</td><td class="num">${s.mastered}/${s.total}</td><td class="num">${s.rate == null ? '—' : s.rate + '%'}</td><td class="bar-cell"><div class="progress thin"><div style="width:${(s.mastered / s.total) * 100}%"></div></div></td></tr>`; }).join('')}</table>
+        <table class="simple">${catsOf(g).map((c) => { const s = catSummary(g, c.id); return `<tr><td>${esc(c.name)}</td><td class="num">${s.mastered}/${s.total}</td><td class="num">${s.rate == null ? '—' : s.rate + '%'}</td><td class="bar-cell">${gaugeHtml(s.mastered, s.wrong, s.total, 'thin')}</td></tr>`; }).join('')}</table>
+        ${gaugeLegend}
         <p class="muted">「n/m」は直近の解答が正解だった問題の数、％は全解答の正答率です。</p>
       </div>
       <div class="card">

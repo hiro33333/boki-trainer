@@ -63,6 +63,19 @@ main.inner { padding-top: 20px; }
 .progress { background: var(--line); border-radius: 99px; height: 10px; overflow: hidden; }
 .progress > div { background: var(--primary); height: 100%; border-radius: 99px; transition: width .3s; }
 .progress.thin { height: 6px; margin-bottom: 14px; }
+/* 分野・級のゲージ：青＝正解、ピンク＝間違い、灰色＝未回答 */
+:root { --ng: #ff69b4; }
+.progress.gauge { display: flex; }
+.progress.gauge > div { border-radius: 0; flex: none; }
+.progress.gauge > div.ng { background: var(--ng); }
+.ng-t { color: #d6338a; }
+.gauge-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 12px; color: var(--muted); margin: 6px 0 12px; }
+.gauge-legend span { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-left: 8px; }
+.gauge-legend span:first-child { margin-left: 0; }
+.gauge-legend .lg-ok { background: var(--primary); }
+.gauge-legend .lg-ng { background: var(--ng); }
+.gauge-legend .lg-no { background: var(--line); }
+.gauge-legend small { font-size: 11px; margin-left: 4px; }
 .badge { display: inline-block; background: var(--ng); color: #fff; border-radius: 99px; font-size: 12px; padding: 0 8px; vertical-align: middle; }
 
 /* ホーム */
