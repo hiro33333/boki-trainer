@@ -276,7 +276,8 @@ table.simple .bar-cell .progress { margin: 0; }
 .calc-keys .eq { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 700; }
 .calc-keys .eq:active { background: var(--primary-d); }
 .calc-put { width: 100%; margin-top: 8px; }
-.num-input input.flash { animation: flash 0.8s; }
+.num-input input.flash, input.amt.flash { animation: flash 0.8s; }
+.calc-note { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
 @keyframes flash { from { background: #e4dbf7; } to { background: #fff; } }
 
 /* iPad・PC：画面右側に固定表示（表示/非表示を切り替え） */
@@ -287,6 +288,12 @@ table.simple .bar-cell .progress { margin: 0; }
   .calc-box:not([open]) summary::after { content: "◀ 表示"; }
   .calc-box:not([open]) summary { padding: 10px 14px; }
   main.inner:has(.calc-box[open]) { margin-right: max(304px, calc((100% - 860px) / 2)); }
+}
+/* iPad 縦など、電卓を出すと仕訳欄が狭くなるときは借方・貸方を縦に並べる */
+@media (min-width: 641px) and (max-width: 940px) and (min-height: 560px) {
+  main.inner:has(.calc-box[open]) .jx { grid-template-columns: minmax(0, 1fr); gap: 12px; border: 0; border-radius: 0; overflow: visible; background: none; }
+  main.inner:has(.calc-box[open]) .je-side { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+  main.inner:has(.calc-box[open]) .jx.unbalanced .je-side { border-color: #f0b4ad; }
 }
 
 @media (max-width: 640px) {

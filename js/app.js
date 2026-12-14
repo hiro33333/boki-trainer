@@ -382,7 +382,7 @@
         ${questionHead(q, `${s.idx + 1} / ${s.list.length}`)}
         ${detailHtml(q, s.detailOpen)}
         <div class="answer-area">${inputHtml(q, s.ans, s.answered)}</div>
-        ${q.type === 'number' ? calcHtml(s.answered) : ''}
+        ${q.type !== 'choice' ? calcHtml(q, s.answered) : ''}
         ${s.answered ? feedbackHtml(q, s.ans, s.ok) : ''}
         <div class="btn-row">
           ${s.answered
@@ -586,17 +586,26 @@
   }
 
   // 計算結果（計算途中ならそこまでの値）を解答欄に入れる
+  // 仕訳問題では、最後に選んだ金額欄に入れる
+  let calcTarget = null;
+  $app.addEventListener('focusin', (e) => { if (e.target.matches && e.target.matches('#je input.amt')) calcTarget = e.target; });
   function calcPut() {
-    const el = $app.querySelector('#num');
+    const je = $app.querySelector('#je');
+    const el = je ? (calcTarget && je.contains(calcTarget) ? calcTarget : null) : $app.querySelector('#num');
+    const note = document.getElementById('calc-note');
+    if (je && !el) { if (note) note.textContent = '先に、入れたい金額欄をタップしてください。'; return; }
     const r = calcEval(calc.expr);
     if (!el || el.disabled || r == null || isNaN(r)) return;
+    if (note) note.textContent = je ? '最後にタップした金額欄に入ります。' : '';
     el.value = calcFmt(r);
+    el.dispatchEvent(new Event('input', { bubbles: true })); // 貸借の合計を更新
     el.classList.remove('flash');
     void el.offsetWidth;
     el.classList.add('flash');
   }
 
-  function calcHtml(locked) {
+  function calcHtml(q, locked) {
+    const je = q.type === 'journal';
     const open = calcSide() ? calcOpen.side : calcOpen.inline;
     const keys = [['C', 'c', 'fn'], ['⌫', 'bs', 'fn'], ['%', '%', 'fn'], ['÷', '÷', 'op'],
       '7', '8', '9', ['×', '×', 'op'], '4', '5', '6', ['−', '−', 'op'],
@@ -609,7 +618,8 @@
             const [label, key, cls] = Array.isArray(k) ? k : [k, k, ''];
             return `<button type="button" class="${cls}" data-calc="${key}" aria-label="${key === 'bs' ? '1文字消す' : key === 'c' ? 'クリア' : label}">${label}</button>`;
           }).join('')}</div>
-          ${locked ? '' : '<button type="button" class="btn small ghost calc-put" data-calc="put">計算結果を解答欄に入れる</button>'}
+          ${locked ? '' : `<button type="button" class="btn small ghost calc-put" data-calc="put">${je ? '計算結果を金額欄に入れる' : '計算結果を解答欄に入れる'}</button>
+          ${je ? '<p class="calc-note" id="calc-note">最後にタップした金額欄に入ります。</p>' : ''}`}
         </div>
       </details>`;
   }
@@ -669,7 +679,7 @@
         ${questionHead(q, `第${s.idx + 1}問`)}
         ${s.hint ? hintHtml(q, s.hintLv[s.idx], s.hintClosed[s.idx]) : ''}
         <div class="answer-area">${inputHtml(q, s.answers[s.idx], false)}</div>
-        ${q.type === 'number' ? calcHtml(false) : ''}
+        ${q.type !== 'choice' ? calcHtml(q, false) : ''}
         <div class="btn-row">
           <button class="btn ghost" data-act="prev" ${s.idx === 0 ? 'disabled' : ''}>← 前へ</button>
           ${s.idx + 1 < s.list.length ? '<button class="btn ghost" data-act="tnext">次へ →</button>' : ''}
