@@ -751,22 +751,23 @@
   // ---------- 道具パネル（電卓・メモ） ----------
   // iPad・PC：画面右側に電卓、その下にメモ（それぞれ表示/非表示）
   // スマホ：右下の［メモ］［電卓］ボタンで開閉（CSSの @media と同じ条件）
-  //   総合問題は［試算表］［整理事項］（勘定記入は［資料］）のボタンも出し、上へ戻らずに資料を見られるようにする
+  // 総合問題は［試算表］［整理事項］（勘定記入は［資料］）も出し、上へ戻らずに資料を見られるようにする
+  //   （スマホは右下のボタン、iPad・PC は右側の列のメモの下）
   const toolsMq = window.matchMedia('(min-width: 641px) and (min-height: 560px)');
   const toolSide = () => toolsMq.matches;
   const toolOpen = {
-    side: Object.assign({ calc: true, memo: false }, local.get('boki.toolsSide', {})),
+    side: Object.assign({ calc: true, memo: false, given: false, notes: false }, local.get('boki.toolsSide', {})),
     phone: { calc: false, memo: false, given: false, notes: false },
   };
   function toolsApply() {
     const t = document.getElementById('tools');
     if (!t) return;
     const st = toolOpen[toolSide() ? 'side' : 'phone'];
-    t.classList.toggle('calc-on', st.calc);
-    t.classList.toggle('memo-on', st.memo);
-    t.classList.toggle('given-on', !!st.given);
-    t.classList.toggle('notes-on', !!st.notes);
-    t.classList.toggle('any-on', st.calc || st.memo);
+    // 開いていても、この問題にない道具（試算表のない問題の［試算表］など）は開いていない扱いにする
+    const on = (k) => !!st[k] && !!t.querySelector(`.tool-head[data-tool="${k}"]`);
+    const names = ['calc', 'memo', 'given', 'notes'];
+    names.forEach((k) => t.classList.toggle(k + '-on', on(k)));
+    t.classList.toggle('any-on', names.some(on));
     t.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-expanded', String(!!st[b.dataset.tool])));
     memoFitHeight();
     memoShowMode();
@@ -791,6 +792,12 @@
     if (!side && st[name]) Object.keys(st).forEach((k) => { if (k !== name) st[k] = false; }); // スマホは画面が狭いので1つずつ
     if (side) local.set('boki.toolsSide', toolOpen.side);
     toolsApply();
+    // iPad・PC：右の列の下のほうにある試算表・整理事項を開いたら、列をスクロールして見えるようにする
+    const t = document.getElementById('tools'), el = t && t.querySelector('.ref-' + name);
+    if (side && st[name] && el) {
+      const top = el.offsetTop - t.offsetTop;
+      t.scrollTop = Math.min(top, Math.max(t.scrollTop, top + el.offsetHeight - t.clientHeight));
+    }
   }
   window.addEventListener('resize', () => { memoFitHeight(); memoDraw(); });
   // スマホでメモにキーボード入力するとき：キーボードで画面の下が隠れるので、
@@ -1068,7 +1075,7 @@
   }
   function refHtml(p) {
     return `<section class="tool ref-tool ref-${p.key}" aria-label="${esc(p.name)}">
-        <div class="tool-head" data-tool="${p.key}" role="button" tabindex="0"><h4>${esc(p.name)}</h4><span class="tool-tg"></span></div>
+        <div class="tool-head" data-tool="${p.key}" role="button" tabindex="0"><h4><span class="nm-long">${esc(p.name)}</span><span class="nm-short">${esc(p.fab)}</span></h4><span class="tool-tg"></span></div>
         <div class="tool-body ref-body${p.key === 'given' && p.name !== '問題の資料' ? ' one' : ''}">${p.html}</div>
       </section>`;
   }

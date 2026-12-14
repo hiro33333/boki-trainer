@@ -301,7 +301,9 @@ table.sheet th { background: var(--primary-l); font-size: 12px; font-weight: 600
 table.sheet td { border: 1px solid var(--line); padding: 4px 6px; }
 table.sheet td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 table.sheet tr.total td { border-top: 2px solid #9fb3c8; font-weight: 700; }
-table.sheet.given { font-size: 13px; }
+table.sheet.given { font-size: 13px; max-width: 480px; }
+/* 3列の試算表（決算整理後残高試算表など）は横に広げすぎない */
+.sheet-grid .sheet-sec.wide table.sheet { max-width: 560px; }
 table.sheet.given td { padding: 3px 8px; }
 table.sheet input.amt { width: 100%; min-width: 90px; border: 1px solid var(--line); padding: 6px 8px; }
 table.sheet select.acc { width: 100%; min-width: 110px; border: 1px solid var(--line); padding: 6px 4px; }
@@ -336,7 +338,10 @@ table.sheet.result td.c-ng { background: #fff1ef; }
 .tools.calc-on .calc-tool, .tools.memo-on .memo-tool, .tools.given-on .ref-given, .tools.notes-on .ref-notes { display: block; }
 /* スマホの［試算表］［整理事項］：ヘッダーのあたりまで伸ばす（資料は中でスクロール） */
 .ref-tool { max-width: 480px; max-height: calc(100vh - 140px); max-height: calc(100dvh - 140px); background: #fff; }
-.ref-body.one .sheet-sec > h4, .ref-body .sheet-notes > h4 { display: none; }
+/* 見出し：スマホは資料の名前（決算整理前残高試算表）、iPad・PC の右の列は短い名前（試算表） */
+.nm-short { display: none; }
+.ref-body .sheet-notes > h4 { display: none; }
+.ref-body.one .sheet-sec > h4 { display: none; }
 .ref-body .sheet-notes { margin-top: 0; }
 .ref-tool .tool-head { position: sticky; top: 0; z-index: 1; background: #fff; border-bottom: 1px solid #ece6f8; margin-bottom: 8px; }
 .ref-body { overflow-x: auto; }
@@ -435,7 +440,18 @@ main.inner:has(.tools) { padding-bottom: 90px; }
     max-height: calc(100vh - 88px); overflow-y: auto; overscroll-behavior: contain;
   }
   .fab-row, .next-fab, .next-float { display: none; }
-  .tools .ref-tool { display: none; } /* iPad・PC は資料が問題文の下で見えるので出さない */
+  /* 試算表・整理事項：メモの下。開くと中でスクロール（電卓が押し出されないよう高さを抑える） */
+  .tools .nm-long { display: none; }
+  .tools .nm-short { display: inline; }
+  .ref-body.one .sheet-sec > h4 { display: block; }
+  .tools .ref-tool { flex: 0 0 auto; }
+  .tools.given-on .ref-given, .tools.notes-on .ref-notes { max-height: 60vh; overflow: auto; overscroll-behavior: contain; }
+  .ref-tool .tool-head { margin-bottom: 0; border-bottom: 0; background: inherit; border-radius: 10px 10px 0 0; }
+  .tools.given-on .ref-given .tool-head, .tools.notes-on .ref-notes .tool-head { margin-bottom: 8px; border-bottom: 1px solid #ece6f8; background: #fff; }
+  .ref-tool table.sheet.given { max-width: none; }
+  .tools:not(.given-on) .ref-given, .tools:not(.notes-on) .ref-notes { align-self: flex-end; width: auto; background: #f7f5fc; }
+  .tools:not(.given-on) .ref-given .tool-body, .tools:not(.notes-on) .ref-notes .tool-body { display: none; }
+  .tools:not(.given-on) .ref-given .tool-tg::after, .tools:not(.notes-on) .ref-notes .tool-tg::after { content: "◀ 表示"; }
   .tool { display: block; max-width: none; max-height: none; overflow: visible; box-shadow: 0 6px 24px rgba(15, 23, 35, .14); border-radius: 10px; }
   .tool-tg::after { content: "隠す ▶"; }
   .tools:not(.calc-on) .calc-tool, .tools:not(.memo-on) .memo-tool { align-self: flex-end; width: auto; }
@@ -446,7 +462,8 @@ main.inner:has(.tools) { padding-bottom: 90px; }
   .tools:not(.any-on) { width: max-content; right: 0; gap: 8px; overflow: visible; align-items: stretch; }
   .tools:not(.any-on) .tool { width: auto; align-self: stretch; border-right: 0; border-radius: 10px 0 0 10px; }
   .tools:not(.any-on) .tool-head { padding: 9px 10px 9px 10px; gap: 5px; }
-  .tools:not(.any-on) .calc-tool .tool-tg::after, .tools:not(.any-on) .memo-tool .tool-tg::after { content: "◀"; }
+  .tools:not(.any-on) .calc-tool .tool-tg::after, .tools:not(.any-on) .memo-tool .tool-tg::after,
+  .tools:not(.any-on) .ref-given .tool-tg::after, .tools:not(.any-on) .ref-notes .tool-tg::after { content: "◀"; }
   .tools:not(.any-on) .tool-tg { margin: 0; order: -1; }
   main.inner:has(.tools:not(.any-on)), body:has(.tools:not(.any-on)) .site-footer { margin-right: max(80px, calc((100% - 860px) / 2)); }
   .calc-keys button { padding: 7px 0; font-size: 18px; }
