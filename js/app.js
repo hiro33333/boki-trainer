@@ -422,10 +422,13 @@
     hintCache[q.id] = hs;
     return hs;
   }
-  function hintHtml(q, lv) {
+  function hintHtml(q, lv, closed) {
     const hs = hintsFor(q);
     return `<div class="hints">
-        ${hs.slice(0, lv).map((h, i) => `<div class="hint-box"><h4>ヒント${i + 1}：${esc(h.title)}</h4>${h.html}</div>`).join('')}
+        ${hs.slice(0, lv).map((h, i) => `<details class="hint-box" data-hint="${i}" ${closed.includes(i) ? '' : 'open'}>
+            <summary><h4>ヒント${i + 1}：${esc(h.title)}</h4></summary>
+            <div class="hint-body">${h.html}</div>
+          </details>`).join('')}
         ${lv < hs.length ? `<button class="btn small ghost" data-act="hint">ヒント${lv + 1}を見る（全${hs.length}）</button>` : ''}
       </div>`;
   }
@@ -461,7 +464,7 @@
     const t = Number($app.querySelector('input[name="t"]:checked').value);
     const hint = $app.querySelector('input[name="mode"]:checked').value === 'hint';
     const list = shuffle(QUESTIONS.filter((q) => q.grade === state.grade)).slice(0, n);
-    session = { kind: 'test', hint, hintLv: list.map(() => 0), list, idx: 0, answers: list.map(() => null), start: Date.now(), endAt: t ? Date.now() + t * 60000 * n : null };
+    session = { kind: 'test', hint, hintLv: list.map(() => 0), hintClosed: list.map(() => []), list, idx: 0, answers: list.map(() => null), start: Date.now(), endAt: t ? Date.now() + t * 60000 * n : null };
     go('test');
   }
 
@@ -483,7 +486,7 @@
       <div class="qnav">${s.list.map((qq, i) => `<button class="${i === s.idx ? 'cur' : ''} ${isBlank(qq, s.answers[i]) ? '' : 'done'}" data-act="jump" data-arg="${i}">${i + 1}</button>`).join('')}</div>
       <div class="card question">
         ${questionHead(q, `第${s.idx + 1}問`)}
-        ${s.hint ? hintHtml(q, s.hintLv[s.idx]) : ''}
+        ${s.hint ? hintHtml(q, s.hintLv[s.idx], s.hintClosed[s.idx]) : ''}
         <div class="answer-area">${inputHtml(q, s.answers[s.idx], false)}</div>
         <div class="btn-row">
           <button class="btn ghost" data-act="prev" ${s.idx === 0 ? 'disabled' : ''}>← 前へ</button>
@@ -622,6 +625,16 @@
     $app.querySelector('#je-msg').hidden = !off;
   }
   $app.addEventListener('input', (e) => { if (e.target.closest('#je')) updateTotals(); });
+
+  // ヒントをたたんだ・ひらいた状態を覚えておく（問題を移動して戻っても保つ）
+  $app.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (!d.classList || !d.classList.contains('hint-box') || !session || !session.hintClosed) return;
+    const i = Number(d.dataset.hint);
+    const list = session.hintClosed[session.idx].filter((x) => x !== i);
+    if (!d.open) list.push(i);
+    session.hintClosed[session.idx] = list;
+  }, true);
 
   // ---------- イベント ----------
   $app.addEventListener('click', (e) => {

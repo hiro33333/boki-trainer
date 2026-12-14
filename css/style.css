@@ -171,7 +171,14 @@ select:disabled, input:disabled { background: #fafbfc; color: var(--text); opaci
 /* ヒント */
 .hints { margin: -6px 0 18px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .hint-box { width: 100%; background: #fff8e6; border: 1px solid #f2d49b; border-radius: 8px; padding: 10px 14px; font-size: 15px; }
-.hint-box h4 { margin: 0 0 4px; font-size: 13px; color: #8a5a00; }
+.hint-box { padding: 0; }
+.hint-box summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; cursor: pointer; list-style: none; }
+.hint-box summary::-webkit-details-marker { display: none; }
+.hint-box summary::after { content: "ひらく ▼"; font-size: 12px; color: #8a5a00; white-space: nowrap; }
+.hint-box[open] summary::after { content: "たたむ ▲"; }
+.hint-box[open] summary { padding-bottom: 4px; }
+.hint-box h4 { margin: 0; font-size: 13px; color: #8a5a00; }
+.hint-body { padding: 0 14px 12px; }
 .hint-box p, .hint-box ul { margin: 0; }
 .hint-box ul { padding-left: 1.2em; }
 .hint-box li { margin-bottom: 4px; }
