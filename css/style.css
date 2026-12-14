@@ -253,6 +253,34 @@ table.simple .bar-cell .progress { margin: 0; }
 .modal-box p { margin: 0; }
 .modal-box .btn-row { margin-top: 18px; }
 
+/* 総合問題（表に書き込む） */
+.tag.type-sheet { background: #e6f4ef; border-color: #a9d8c4; color: #1e6b4c; }
+.sheet-sec { margin-bottom: 14px; min-width: 0; }
+.sheet-sec h4 { margin: 0 0 6px; font-size: 14px; color: var(--primary); }
+.sheet-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 16px; align-items: start; }
+.sheet-grid .sheet-sec.wide { grid-column: 1 / -1; }
+table.sheet { width: 100%; border-collapse: collapse; background: #fff; font-size: 14px; }
+table.sheet th { background: var(--primary-l); font-size: 12px; font-weight: 600; padding: 5px 6px; border: 1px solid var(--line); white-space: nowrap; }
+table.sheet td { border: 1px solid var(--line); padding: 4px 6px; }
+table.sheet td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.sheet tr.total td { border-top: 2px solid #9fb3c8; font-weight: 700; }
+table.sheet.given { font-size: 13px; }
+table.sheet.given td { padding: 3px 8px; }
+table.sheet input.amt { width: 100%; min-width: 90px; border: 1px solid var(--line); padding: 6px 8px; }
+table.sheet select.acc { width: 100%; min-width: 110px; border: 1px solid var(--line); padding: 6px 4px; }
+table.sheet td:has(input), table.sheet td:has(select) { padding: 2px; }
+table.sheet.result td.c-ok { background: #f1faf4; }
+table.sheet.result td.c-ng { background: #fff1ef; }
+.c-mark { color: var(--ok); font-size: 11px; margin-left: 6px; }
+.c-user { display: block; color: var(--ng); text-decoration: line-through; font-size: 12px; }
+.c-right { display: block; color: var(--text); font-weight: 700; }
+.sheet-notes { background: #fbfaf5; border: 1px solid #ece4c8; border-radius: 8px; padding: 10px 14px 10px 10px; margin: 6px 0 16px; font-size: 14px; }
+.sheet-notes h4 { margin: 0 0 6px 4px; font-size: 14px; color: #8a5a00; }
+.sheet-notes ol { margin: 0; padding-left: 1.6em; }
+.sheet-notes li { margin-bottom: 4px; }
+.entry { margin-bottom: 10px; }
+.entry-t { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
+
 /* 道具パネル（電卓・メモ）
    スマホ：右下の［メモ］［電卓］ボタンで開閉し、ボタンの上にパネルを出す
    iPad・PC：画面右側に電卓、その下にメモ（見出しを押して表示/非表示） */

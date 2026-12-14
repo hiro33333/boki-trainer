@@ -116,7 +116,7 @@
   };
   const catsOf = (g) => CATEGORIES[g];
   const catName = (g, id) => (catsOf(g).find((c) => c.id === id) || {}).name || id;
-  const typeLabel = { journal: '仕訳', choice: '選択', number: '計算' };
+  const typeLabel = { journal: '仕訳', choice: '選択', number: '計算', sheet: '総合' };
 
   // ---------- 状態 ----------
   let state = { grade: local.get(KEYS.grade, 3), view: 'home' };
@@ -176,13 +176,59 @@
     }
     if (q.type === 'choice') return ans === q.answer;
     if (q.type === 'number') return parseNum(ans) === q.answer;
+    if (q.type === 'sheet') { const r = sheetScore(q, ans); return r.ok === r.n; }
     return false;
   }
   function isBlank(q, ans) {
     if (ans == null) return true;
     if (q.type === 'journal') return !ans.d.concat(ans.c).some((l) => l.a || l.m);
     if (q.type === 'number') return String(ans).trim() === '';
+    if (q.type === 'sheet') return !ans.some((v) => String(v || '').trim() !== '');
     return false;
+  }
+
+  // ---------- 総合問題（表に書き込む：財務諸表・勘定記入など） ----------
+  // q.sections の各セル：文字列・数値＝表示だけ / { a: 数値 }＝金額の入力欄 / { s: '科目', opts: [...] }＝選択欄
+  const sheetCells = (q) => q.sections.flatMap((sec) => sec.rows.flat()).filter((c) => c && typeof c === 'object');
+  function sheetCellOk(c, v) {
+    if ('a' in c) return (parseNum(v) || 0) === c.a;
+    return (v || '') === c.s;
+  }
+  function sheetScore(q, ans) {
+    const cells = sheetCells(q);
+    const ok = cells.filter((c, i) => sheetCellOk(c, ans && ans[i])).length;
+    return { ok, n: cells.length };
+  }
+  // 問題の資料（残高試算表など）と決算整理事項
+  function sheetGivenHtml(q) {
+    const tbl = (g) => `<div class="sheet-sec"><h4>${esc(g.title)}</h4><table class="sheet given">
+        <thead><tr>${g.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead>
+        <tbody>${g.rows.map((r) => `<tr>${r.map((c) => (typeof c === 'number' ? `<td class="num">${fmt(c)}</td>` : `<td>${esc(c || '')}</td>`)).join('')}</tr>`).join('')}</tbody>
+      </table></div>`;
+    return `${(q.given || []).map(tbl).join('')}
+      ${q.notes && q.notes.length ? `<div class="sheet-notes"><h4>${esc(q.notesTitle || '決算整理事項')}</h4><ol>${q.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ol></div>` : ''}`;
+  }
+  // 解答欄。mode: 'input'（入力）/ 'result'（採点結果）
+  function sheetHtml(q, ans, mode) {
+    let i = 0;
+    const cell = (c) => {
+      if (c == null || c === '') return '<td></td>';
+      if (typeof c === 'number') return `<td class="num">${fmt(c)}</td>`;
+      if (typeof c === 'string') return `<td>${esc(c)}</td>`;
+      const k = i++, v = ans ? ans[k] : '';
+      if (mode === 'result') {
+        const ok = sheetCellOk(c, v);
+        const shown = 'a' in c ? (parseNum(v) ? fmt(parseNum(v)) : '') : (v || '');
+        const right = 'a' in c ? (c.a ? fmt(c.a) : '（空欄）') : c.s;
+        return `<td class="${'a' in c ? 'num ' : ''}${ok ? 'c-ok' : 'c-ng'}">${ok ? `${esc(shown || '')}<span class="c-mark">◯</span>`
+          : `<span class="c-user">${esc(shown || '未記入')}</span><span class="c-right">${esc(right)}</span>`}</td>`;
+      }
+      if ('a' in c) return `<td class="num"><input class="amt" data-cell="${k}" inputmode="numeric" autocomplete="off" aria-label="金額" value="${esc(v || '')}"></td>`;
+      return `<td><select class="acc" data-cell="${k}" aria-label="勘定科目"><option value="">（選択）</option>${c.opts.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></td>`;
+    };
+    return `<div class="sheet-grid">${q.sections.map((sec) => `<div class="sheet-sec ${sec.wide ? 'wide' : ''}"><h4>${esc(sec.title)}</h4>
+        <table class="sheet ${mode}"><thead><tr>${sec.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead>
+        <tbody>${sec.rows.map((r) => `<tr class="${r.total ? 'total' : ''}">${r.map(cell).join('')}</tr>`).join('')}</tbody></table></div>`).join('')}</div>`;
   }
 
   // ---------- 入力欄 ----------
@@ -201,6 +247,7 @@
 
   function inputHtml(q, ans, locked) {
     const dis = locked ? 'disabled' : '';
+    if (q.type === 'sheet') return locked ? '' : sheetHtml(q, ans, 'input'); // 解答後は採点結果の表だけを出す
     if (q.type === 'journal') {
       const opts = accountChoices(q);
       // スマホは借方・貸方を縦に並べるので初期行数を減らす（足りなければ「＋」で追加）
@@ -238,6 +285,7 @@
   }
 
   function readAnswer(q) {
+    if (q.type === 'sheet') return [...$app.querySelectorAll('.sheet [data-cell]')].map((el) => el.value);
     if (q.type === 'journal') {
       const side = (k) => [...$app.querySelectorAll(`#je [data-side="${k}"] .je-line`)]
         .map((el) => ({ a: el.querySelector('select').value, m: el.querySelector('input').value }));
@@ -283,16 +331,24 @@
     return `
       <div class="feedback ${ok ? 'ok' : 'ng'}">
         <div class="verdict">${ok ? '◯ 正解' : '✕ 不正解'}</div>
-        ${ok ? '' : `<div class="fb-block"><h4>あなたの解答</h4>${userAnswerHtml(q, ans)}</div>`}
-        <div class="fb-block"><h4>正解</h4>${correctAnswerHtml(q)}</div>
+        ${q.type === 'sheet' ? sheetFeedback(q, ans) : `${ok ? '' : `<div class="fb-block"><h4>あなたの解答</h4>${userAnswerHtml(q, ans)}</div>`}
+        <div class="fb-block"><h4>正解</h4>${correctAnswerHtml(q)}</div>`}
         ${q.type === 'journal' ? `<div class="fb-block"><h4>仕訳の読み方</h4>${whyHtml(q)}</div>` : ''}
         <div class="fb-block"><h4>解説</h4><p>${nl(q.exp)}</p></div>
       </div>`;
   }
 
+  function sheetFeedback(q, ans) {
+    const r = sheetScore(q, ans);
+    return `<div class="fb-block"><h4>採点（${r.ok} / ${r.n} 箇所正解）</h4>
+        <p class="muted">◯は正解。✕の欄は、上があなたの解答、下が正解です。</p>${sheetHtml(q, ans, 'result')}</div>
+      ${q.entries && q.entries.length ? `<div class="fb-block"><h4>${esc(q.entriesTitle || '決算整理仕訳')}</h4>${q.entries.map((e) => `<div class="entry"><p class="entry-t">${esc(e.t)}</p>${entryTable(e.d, e.c)}</div>`).join('')}</div>` : ''}`;
+  }
+
   function questionHead(q, label) {
     return `<div class="q-meta"><span class="tag">${q.grade}級</span><span class="tag">${esc(catName(q.grade, q.cat))}</span><span class="tag type-${q.type}">${typeLabel[q.type]}</span>${label ? `<span class="q-count">${label}</span>` : ''}</div>
-      <div class="q-text">${nl(q.q)}</div>`;
+      <div class="q-text">${nl(q.q)}</div>
+      ${q.type === 'sheet' ? sheetGivenHtml(q) : ''}`;
   }
 
   // ---------- 画面: ホーム ----------
@@ -440,9 +496,10 @@
     const key = q.uid || q.id;
     if (termCache[key]) return termCache[key];
     const hits = [];
+    const text = q.q + (q.notes || []).join('');
     GLOSSARY.forEach(([t, d, ...alias]) => {
       for (const k of [t].concat(alias)) {
-        const i = q.q.indexOf(k);
+        const i = text.indexOf(k);
         if (i >= 0) { hits.push({ t, d, i, end: i + k.length }); break; }
       }
     });
@@ -696,9 +753,9 @@
   // 計算結果（計算途中ならそこまでの値）を解答欄に入れる
   // 仕訳問題では、最後に選んだ金額欄に入れる
   let calcTarget = null;
-  $app.addEventListener('focusin', (e) => { if (e.target.matches && e.target.matches('#je input.amt')) calcTarget = e.target; });
+  $app.addEventListener('focusin', (e) => { if (e.target.matches && e.target.matches('#je input.amt, .sheet input.amt')) calcTarget = e.target; });
   function calcPut() {
-    const je = $app.querySelector('#je');
+    const je = $app.querySelector('#je') || $app.querySelector('.answer-area .sheet-grid');
     const el = je ? (calcTarget && je.contains(calcTarget) ? calcTarget : null) : $app.querySelector('#num');
     const note = document.getElementById('calc-note');
     if (je && !el) { if (note) note.textContent = '先に、入れたい金額欄をタップしてください。'; return; }
@@ -713,7 +770,7 @@
   }
 
   function calcHtml(q, locked) {
-    const je = q.type === 'journal';
+    const je = q.type === 'journal' || q.type === 'sheet';
     const keys = [['C', 'c', 'fn'], ['⌫', 'bs', 'fn'], ['%', '%', 'fn'], ['÷', '÷', 'op'],
       '7', '8', '9', ['×', '×', 'op'], '4', '5', '6', ['−', '−', 'op'],
       '1', '2', '3', ['+', '+', 'op'], '0', '00', '.', ['=', '=', 'eq']];
@@ -746,7 +803,7 @@
   // ---------- 模擬テスト ----------
   function viewTestSetup() {
     const g = state.grade;
-    const total = QUESTIONS.filter((q) => q.grade === g).length;
+    const total = QUESTIONS.filter((q) => q.grade === g && q.type !== 'sheet').length;
     const opts = [10, 20, total].filter((n, i, a) => n <= total && a.indexOf(n) === i);
     return `
       <div class="page-head"><button class="back" data-act="nav" data-arg="home">← ホーム</button><h2>${g}級　模擬テスト</h2></div>
@@ -773,7 +830,7 @@
     const n = Number($app.querySelector('input[name="n"]:checked').value);
     const t = Number($app.querySelector('input[name="t"]:checked').value);
     const hint = $app.querySelector('input[name="mode"]:checked').value === 'hint';
-    const list = shuffle(QUESTIONS.filter((q) => q.grade === state.grade)).slice(0, n).map(makeQuestion); // 数字は出題のたびに変わる
+    const list = shuffle(QUESTIONS.filter((q) => q.grade === state.grade && q.type !== 'sheet')).slice(0, n).map(makeQuestion); // 数字は出題のたびに変わる
     session = { kind: 'test', hint, hintLv: list.map(() => 0), hintClosed: list.map(() => []), list, idx: 0, answers: list.map(() => null), start: Date.now(), endAt: t ? Date.now() + t * 60000 * n : null };
     go('test');
   }

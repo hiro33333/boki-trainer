@@ -79,6 +79,21 @@ const CATEGORIES = {
       '三伝票制：入金伝票・出金伝票・振替伝票。一部が現金の取引は「取引を分解する方法」か「全額をいったん掛け取引とする方法」で起票する。',
       '試算表では、貸借が同じ金額になる誤り（記帳漏れ・二重記帳・勘定科目の誤りなど）は見つけられない。',
     ]},
+    { id: 'ledger3', name: '第2問 勘定記入', points: [
+      '勘定の借方・貸方には、日付・摘要（相手勘定）・金額を記入する。',
+      '資産・負債の勘定は、期首に「前期繰越」、期末に「次期繰越」を記入して締め切る。',
+      '前払・未払などの経過勘定は、翌期首に再振替仕訳で元の費用・収益の勘定に戻す。',
+      '費用・収益の勘定は、決算で残高を「損益」勘定に振り替えて締め切る。',
+      '締め切った勘定は、借方と貸方の合計が一致する。',
+    ]},
+    { id: 'final3', name: '第3問 決算（財務諸表・残高試算表）', points: [
+      '決算整理事項ごとに仕訳を書き、勘定ごとに整理後の残高を計算する。',
+      '損益計算書では「仕入」は売上原価、「売上」は売上高と表示する。',
+      '貸借対照表では、繰越商品は「商品」、前払○○は「前払費用」、未払○○は「未払費用」、前受○○は「前受収益」、未収○○は「未収収益」と表示する。',
+      '貸倒引当金と減価償却累計額は、資産から差し引く形で表示する。',
+      '当期純利益＝収益合計−費用合計。貸借対照表の繰越利益剰余金は、整理前の残高に当期純利益を加えた額。',
+      '法人税等は、税引前の利益が決まってから最後に計上する。',
+    ]},
   ],
   2: [
     { id: 'securities', name: '有価証券', points: [
@@ -1396,6 +1411,7 @@ const QRAND = {
 let qInstSeq = 0;
 function makeQuestion(src) {
   const base = src.base || src;
+  if (base.build) return Object.assign({}, base, base.build(QRAND), { base, uid: base.id + '#' + (++qInstSeq) }); // 総合問題：表ごと作る
   if (!base.gen) return base;
   const v = base.gen(QRAND);
   const t = (s) => (typeof s === 'string'
@@ -1411,3 +1427,271 @@ function makeQuestion(src) {
     answer: base.type === 'number' ? num(base.answer) : base.answer,
   });
 }
+
+// ---------------------------------------------------------
+// 3級 総合問題（本試験の第2問・第3問の形式）
+//   type: 'sheet'。build(R) が問題文・資料・解答欄（sections）・解説の仕訳（entries）をまとめて作る。
+//   解答欄のセル：{ a: 金額 } は金額の入力欄（0 は空欄が正解）、{ s: 科目, opts: [...] } は選択欄。
+// ---------------------------------------------------------
+const CLOSING_CREDIT = ['貸倒引当金', '備品減価償却累計額', '買掛金', '借入金', '資本金', '繰越利益剰余金', '売上', '受取手数料',
+  '仮受消費税', '前受手数料', '未払利息', '未払消費税', '未払法人税等'];
+const CLOSING_ORDER = ['現金', '現金過不足', '当座預金', '売掛金', '仮払金', '仮払消費税', '仮払法人税等', '繰越商品', '貯蔵品', '前払保険料',
+  '備品', '買掛金', '仮受消費税', '借入金', '未払利息', '前受手数料', '未払消費税', '未払法人税等', '貸倒引当金', '備品減価償却累計額',
+  '資本金', '繰越利益剰余金', '売上', '受取手数料', '仕入', '給料', '支払家賃', '保険料', '通信費', '旅費交通費', '貸倒引当金繰入',
+  '減価償却費', '支払利息', '雑損', '法人税、住民税及び事業税'];
+const CLOSING_REV = ['売上', '受取手数料'];
+const CLOSING_EXP = ['仕入', '給料', '支払家賃', '保険料', '通信費', '旅費交通費', '貸倒引当金繰入', '減価償却費', '支払利息', '雑損', '法人税、住民税及び事業税'];
+const yen = (n) => '¥' + n.toLocaleString('ja-JP');
+
+// 決算整理前残高試算表・決算整理事項・整理後残高を作る（第3問の共通部分）
+function closing3(R) {
+  for (let tries = 0; tries < 100; tries++) {
+    const tb = new Map();
+    const S = R.amt(4000000, 9000000, 10000);
+    tb.set('現金', R.amt(100000, 400000, 1000));
+    tb.set('当座預金', R.amt(500000, 1500000, 1000));
+    const ar = R.amt(400000, 1200000, 10000), r = R.pick([1, 2, 3]), need = ar * r / 100, al = R.amt(1000, need - 1000, 1000);
+    tb.set('売掛金', ar);
+    const b = R.amt(150000, 400000, 10000);
+    let e = R.amt(150000, 400000, 10000); if (e === b) e += 10000;
+    tb.set('繰越商品', b);
+    const n = R.pick([5, 6, 8, 10]), dep = R.amt(30000, 150000, 10000), y = R.int(1, n - 2);
+    tb.set('備品', dep * n);
+    tb.set('買掛金', R.amt(200000, 800000, 10000));
+    tb.set('借入金', R.amt(300000, 1000000, 100000));
+    tb.set('貸倒引当金', al);
+    tb.set('備品減価償却累計額', dep * y);
+    tb.set('資本金', 0);
+    tb.set('繰越利益剰余金', R.amt(200000, 800000, 10000));
+    tb.set('売上', S);
+    tb.set('仕入', R.amt(S * 0.5, S * 0.6, 10000));
+    tb.set('給料', R.amt(S * 0.07, S * 0.1, 10000));
+    tb.set('支払家賃', R.amt(S * 0.003, S * 0.006, 10000) * 12);
+    tb.set('支払利息', R.amt(5000, 30000, 1000));
+
+    const notes = [], entries = [];
+    const add = (note, t, d, c) => { notes.push(note); entries.push({ t, d, c }); };
+    // 毎回出す整理事項
+    add(`期末商品棚卸高は${yen(e)}である。`, '売上原価の算定（しーくりくりしー）', [['仕入', b], ['繰越商品', e]], [['繰越商品', b], ['仕入', e]]);
+    add(`売掛金の期末残高に対して${r}%の貸倒引当金を差額補充法により設定する。`, `貸倒引当金：${ar.toLocaleString('ja-JP')}×${r}%＝${need.toLocaleString('ja-JP')}、残高${al.toLocaleString('ja-JP')}との差額`,
+      [['貸倒引当金繰入', need - al]], [['貸倒引当金', need - al]]);
+    add(`備品について、定額法（残存価額ゼロ、耐用年数${n}年）により減価償却を行う。`, `減価償却：${(dep * n).toLocaleString('ja-JP')}÷${n}年`,
+      [['減価償却費', dep]], [['備品減価償却累計額', dep]]);
+    // 選んで出す整理事項（3つ）
+    const pool = {
+      ins: () => {
+        const m = R.int(5, 12), prem = R.amt(1000, 6000, 1000) * 12, pre = prem * (m - 4) / 12;
+        tb.set('保険料', prem);
+        add(`保険料は×1年${m}月1日に向こう1年分を支払ったものであり、前払分を月割で繰り延べる。`, `保険料の前払分：${prem.toLocaleString('ja-JP')}×${m - 4}/12`,
+          [['前払保険料', pre]], [['保険料', pre]]);
+      },
+      int: () => {
+        const ai = R.amt(1000, 20000, 1000);
+        add(`借入金の利息の未払分が${yen(ai)}ある。`, '支払利息の未払分', [['支払利息', ai]], [['未払利息', ai]]);
+      },
+      fee: () => {
+        const fee = R.amt(60000, 300000, 10000), pre = R.amt(10000, fee / 3, 10000);
+        tb.set('受取手数料', fee);
+        add(`受取手数料のうち${yen(pre)}は次期分である。`, '受取手数料の前受分', [['受取手数料', pre]], [['前受手数料', pre]]);
+      },
+      cash: () => {
+        const d0 = R.amt(2000, 9000, 100), k = R.amt(1000, d0 - 500, 100);
+        tb.set('現金過不足', d0);
+        if (!tb.has('通信費')) tb.set('通信費', R.amt(30000, 100000, 1000));
+        add(`現金過不足（借方残高）${yen(d0)}のうち${yen(k)}は通信費の記入漏れであることが判明した。残額は原因不明のため雑損とする。`, '現金過不足の整理',
+          [['通信費', k], ['雑損', d0 - k]], [['現金過不足', d0]]);
+      },
+      adv: () => {
+        const adv = R.amt(30000, 100000, 10000), back = R.amt(1000, 9000, 1000);
+        tb.set('仮払金', adv);
+        tb.set('旅費交通費', R.amt(50000, 150000, 1000));
+        add(`仮払金は従業員の出張旅費の概算払額である。従業員はすでに帰社しており、旅費の実費は${yen(adv - back)}で、残額は現金で受け取っていたが未処理である。`, '仮払金の精算',
+          [['旅費交通費', adv - back], ['現金', back]], [['仮払金', adv]]);
+      },
+      stamp: () => {
+        const st = R.amt(1000, 8000, 100);
+        if (!tb.has('通信費')) tb.set('通信費', R.amt(30000, 100000, 1000));
+        add(`郵便切手の未使用高が${yen(st)}ある。`, '未使用の郵便切手（貯蔵品へ振替）', [['貯蔵品', st]], [['通信費', st]]);
+      },
+      vat: () => {
+        const tp = R.amt(200000, 500000, 1000), tr = tp + R.amt(50000, 300000, 1000);
+        tb.set('仮払消費税', tp); tb.set('仮受消費税', tr);
+        add('消費税の処理（税抜方式）を行う。', '消費税の納付額の計算', [['仮受消費税', tr]], [['仮払消費税', tp], ['未払消費税', tr - tp]]);
+      },
+    };
+    const keys = Object.keys(pool);
+    for (let i = keys.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [keys[i], keys[j]] = [keys[j], keys[i]]; }
+    keys.slice(0, 3).sort((x, z) => Object.keys(pool).indexOf(x) - Object.keys(pool).indexOf(z)).forEach((k) => pool[k]());
+
+    // 整理後の残高
+    const isCr = (a) => CLOSING_CREDIT.includes(a);
+    const post = new Map(tb);
+    const apply = (ent) => {
+      ent.d.forEach(([a, m]) => post.set(a, (post.get(a) || 0) + (isCr(a) ? -m : m)));
+      ent.c.forEach(([a, m]) => post.set(a, (post.get(a) || 0) + (isCr(a) ? m : -m)));
+    };
+    entries.forEach(apply);
+    const sum = (list) => list.reduce((t, a) => t + (post.get(a) || 0), 0);
+    const pretax = sum(CLOSING_REV) - sum(CLOSING_EXP);
+    if (pretax < S * 0.04) continue; // 利益が小さすぎる・赤字の組み合わせは作り直す
+    const tax = Math.floor(pretax * 0.3 / 1000) * 1000, mid = R.amt(tax * 0.3, tax * 0.6, 1000);
+    tb.set('仮払法人税等', mid);
+    post.set('仮払法人税等', mid);
+    const taxEnt = { t: '法人税等の計上（中間納付額を差し引いた残りは未払い）', d: [['法人税、住民税及び事業税', tax]], c: [['仮払法人税等', mid], ['未払法人税等', tax - mid]] };
+    notes.push(`法人税、住民税及び事業税${yen(tax)}を計上する。なお、仮払法人税等は中間納付額である。`);
+    entries.push(taxEnt);
+    apply(taxEnt);
+    const ni = sum(CLOSING_REV) - sum(CLOSING_EXP);
+
+    // 資本金で試算表の貸借を合わせる（キリのよい額にし、差は当座預金で調整）
+    let dr = 0, cr = 0;
+    tb.forEach((v, a) => { if (isCr(a)) cr += v; else dr += v; });
+    const capital = Math.max(1000000, Math.ceil((dr - cr) / 100000) * 100000);
+    const adj = capital - (dr - cr);
+    tb.set('資本金', capital); post.set('資本金', capital);
+    tb.set('当座預金', tb.get('当座預金') + adj); post.set('当座預金', post.get('当座預金') + adj);
+
+    const ordered = (m) => CLOSING_ORDER.filter((a) => m.get(a));
+    const tbRows = ordered(tb).map((a) => (isCr(a) ? ['', a, tb.get(a)] : [tb.get(a), a, '']));
+    const tbTotal = ordered(tb).reduce((t, a) => t + (isCr(a) ? 0 : tb.get(a)), 0);
+    tbRows.push([tbTotal, '合計', tbTotal]);
+    return { tb, post, isCr, ordered, tbRows, notes, entries, ni, re: tb.get('繰越利益剰余金'), b, e, need, dep, S };
+  }
+  throw new Error('closing3: 作成に失敗');
+}
+
+const SHEET_WAY_3 = '①決算整理事項ごとに仕訳を書く、②勘定ごとに整理後の残高を計算する、③収益・費用は損益計算書、資産・負債・純資産は貸借対照表へ、の順に進めます。法人税等は最後に、税引前の利益が決まってから計上します。';
+
+QUESTIONS.push(
+  { id: '3-s01', grade: 3, cat: 'final3', type: 'sheet',
+    way: SHEET_WAY_3 + ' 表示科目（仕入→売上原価、繰越商品→商品、前払保険料→前払費用 など）に注意します。',
+    hint: '貸借対照表の繰越利益剰余金＝決算整理前の残高＋当期純利益。貸倒引当金と減価償却累計額は資産から差し引く形で表示します。',
+    build: (R) => {
+      const c = closing3(R);
+      const p = (a) => c.post.get(a) || 0;
+      const row = (label, v) => [label, { a: v }];
+      const exp = [['売上原価', '仕入'], ['給料', '給料'], ['支払家賃', '支払家賃'], ['保険料', '保険料'], ['通信費', '通信費'], ['旅費交通費', '旅費交通費'],
+        ['貸倒引当金繰入', '貸倒引当金繰入'], ['減価償却費', '減価償却費'], ['支払利息', '支払利息'], ['雑損', '雑損'], ['法人税、住民税及び事業税', '法人税、住民税及び事業税']]
+        .filter(([, a]) => p(a));
+      const rev = [['売上高', '売上'], ['受取手数料', '受取手数料']].filter(([, a]) => p(a));
+      const revTotal = rev.reduce((t, [, a]) => t + p(a), 0);
+      const asset = [['現金', '現金'], ['当座預金', '当座預金'], ['売掛金', '売掛金'], ['　貸倒引当金（控除）', '貸倒引当金'], ['商品', '繰越商品'], ['貯蔵品', '貯蔵品'],
+        ['前払費用', '前払保険料'], ['備品', '備品'], ['　減価償却累計額（控除）', '備品減価償却累計額']].filter(([, a]) => p(a));
+      const assetTotal = asset.reduce((t, [, a]) => t + (c.isCr(a) ? -p(a) : p(a)), 0);
+      const liab = [['買掛金', '買掛金'], ['借入金', '借入金'], ['未払費用', '未払利息'], ['前受収益', '前受手数料'], ['未払消費税', '未払消費税'], ['未払法人税等', '未払法人税等']]
+        .filter(([, a]) => p(a));
+      const reEnd = c.re + c.ni;
+      const liabTotal = liab.reduce((t, [, a]) => t + p(a), 0) + p('資本金') + reEnd;
+      const plExp = exp.map(([l, a]) => row(l, p(a))).concat([row('当期純利益', c.ni)]);
+      const tot = (v) => Object.assign(['合計', { a: v }], { total: true });
+      return {
+        q: '次の決算整理前残高試算表と決算整理事項にもとづいて、損益計算書と貸借対照表の金額を記入しなさい（会計期間は×1年4月1日〜×2年3月31日）。',
+        given: [{ title: '決算整理前残高試算表', cols: ['借方', '勘定科目', '貸方'], rows: c.tbRows }],
+        notes: c.notes,
+        sections: [
+          { title: '損益計算書（費用）', cols: ['費用', '金額'], rows: plExp.concat([tot(revTotal)]) },
+          { title: '損益計算書（収益）', cols: ['収益', '金額'], rows: rev.map(([l, a]) => row(l, p(a))).concat([tot(revTotal)]) },
+          { title: '貸借対照表（資産）', cols: ['資産', '金額'], rows: asset.map(([l, a]) => row(l, p(a))).concat([tot(assetTotal)]) },
+          { title: '貸借対照表（負債・純資産）', cols: ['負債・純資産', '金額'],
+            rows: liab.map(([l, a]) => row(l, p(a))).concat([['資本金', p('資本金')], row('繰越利益剰余金', reEnd), tot(liabTotal)]) },
+        ],
+        entries: c.entries,
+        exp: `売上原価＝期首${c.b.toLocaleString('ja-JP')}＋当期仕入−期末${c.e.toLocaleString('ja-JP')}＝${p('仕入').toLocaleString('ja-JP')}円。\n`
+          + `当期純利益＝収益合計${revTotal.toLocaleString('ja-JP')}−費用合計${(revTotal - c.ni).toLocaleString('ja-JP')}＝${c.ni.toLocaleString('ja-JP')}円。\n`
+          + `繰越利益剰余金＝整理前${c.re.toLocaleString('ja-JP')}＋当期純利益${c.ni.toLocaleString('ja-JP')}＝${reEnd.toLocaleString('ja-JP')}円。\n`
+          + '資産の合計は、貸倒引当金と減価償却累計額を差し引いた金額です。',
+      };
+    } },
+
+  { id: '3-s02', grade: 3, cat: 'final3', type: 'sheet',
+    way: SHEET_WAY_3 + ' 決算整理で金額が変わる勘定・新しく出てくる勘定の金額を、借方・貸方の正しい側に記入します。',
+    hint: '資産・費用の残高は借方、負債・純資産・収益の残高は貸方。貸倒引当金と減価償却累計額は貸方です。',
+    build: (R) => {
+      const c = closing3(R);
+      const touched = new Set(c.entries.flatMap((e) => e.d.concat(e.c).map((l) => l[0])));
+      const rows = c.ordered(c.post).map((a) => {
+        const v = c.post.get(a);
+        if (!touched.has(a)) return c.isCr(a) ? ['', a, v] : [v, a, ''];
+        return [{ a: c.isCr(a) ? 0 : v }, a, { a: c.isCr(a) ? v : 0 }];
+      });
+      const total = c.ordered(c.post).reduce((t, a) => t + (c.isCr(a) ? 0 : c.post.get(a)), 0);
+      rows.push(Object.assign([{ a: total }, '合計', { a: total }], { total: true }));
+      return {
+        q: '次の決算整理前残高試算表と決算整理事項にもとづいて、決算整理後残高試算表を完成させなさい。金額が変わらない勘定は記入済みです（会計期間は×1年4月1日〜×2年3月31日）。',
+        given: [{ title: '決算整理前残高試算表', cols: ['借方', '勘定科目', '貸方'], rows: c.tbRows }],
+        notes: c.notes,
+        sections: [{ title: '決算整理後残高試算表', cols: ['借方', '勘定科目', '貸方'], rows, wide: true }],
+        entries: c.entries,
+        exp: `決算整理仕訳を各勘定に加減して、整理後の残高を求めます。0になった勘定（現金過不足・仮払金・仮払消費税など）は表に載りません。\n当期純利益は${c.ni.toLocaleString('ja-JP')}円です（収益合計−費用合計）。`,
+      };
+    } },
+
+  { id: '3-s03', grade: 3, cat: 'ledger3', type: 'sheet',
+    way: '①期首の再振替（前期の前払分を保険料に戻す）、②期中の支払い、③決算の前払分の繰延べ、④損益への振替、の順に仕訳を考え、それぞれを2つの勘定に転記します。最後に締め切って、借方と貸方の合計が一致するか確かめます。',
+    hint: '前払分＝1年分×（次期の月数）/12。保険料勘定の残高（＝当期の費用）は損益勘定へ振り替えます。',
+    build: (R) => {
+      const m = R.int(5, 12), mo = R.amt(1000, 6000, 500), up = R.pick([0, 0, 500, 1000]);
+      const Pold = mo * 12, P = (mo + up) * 12, nx = m - 4, prev = Pold * nx / 12, next = P * nx / 12, pl = prev + P - next;
+      const opts = ['前期繰越', '次期繰越', '保険料', '前払保険料', '普通預金', '損益'];
+      const s = (v) => ({ s: v, opts });
+      const tot = (v) => Object.assign(['', '合計', { a: v }], { total: true });
+      const day = `${m}/1`;
+      return {
+        q: '次の資料にもとづいて、保険料勘定と前払保険料勘定に必要な記入を行い、締め切りなさい（摘要は相手勘定を選びます）。',
+        notesTitle: '資料',
+        notes: ['会計期間は×1年4月1日から×2年3月31日までの1年間である。',
+          `火災保険料は毎年${m}月1日に向こう1年分を普通預金口座から支払っている。前期の支払額は${yen(Pold)}、当期（×1年${m}月1日）の支払額は${yen(P)}である。`,
+          '前払分は決算で月割により繰り延べ、翌期首に再振替仕訳を行っている。',
+          '保険料勘定の残高は損益勘定に振り替え、前払保険料勘定は次期繰越として締め切る。'],
+        sections: [
+          { title: '保険料（借方）', cols: ['日付', '摘要', '金額'], rows: [['4/1', s('前払保険料'), { a: prev }], [day, s('普通預金'), { a: P }], tot(prev + P)] },
+          { title: '保険料（貸方）', cols: ['日付', '摘要', '金額'], rows: [['3/31', s('前払保険料'), { a: next }], ['3/31', s('損益'), { a: pl }], tot(prev + P)] },
+          { title: '前払保険料（借方）', cols: ['日付', '摘要', '金額'], rows: [['4/1', s('前期繰越'), { a: prev }], ['3/31', s('保険料'), { a: next }], tot(prev + next)] },
+          { title: '前払保険料（貸方）', cols: ['日付', '摘要', '金額'], rows: [['4/1', s('保険料'), { a: prev }], ['3/31', s('次期繰越'), { a: next }], tot(prev + next)] },
+        ],
+        entriesTitle: '当期の仕訳',
+        entries: [
+          { t: `4/1 再振替仕訳（前期の前払分 ${Pold.toLocaleString('ja-JP')}×${nx}/12）`, d: [['保険料', prev]], c: [['前払保険料', prev]] },
+          { t: `${day} 1年分の支払い`, d: [['保険料', P]], c: [['普通預金', P]] },
+          { t: `3/31 前払分の繰延べ（${P.toLocaleString('ja-JP')}×${nx}/12）`, d: [['前払保険料', next]], c: [['保険料', next]] },
+          { t: '3/31 損益勘定への振替', d: [['損益', pl]], c: [['保険料', pl]] },
+        ],
+        exp: `${m}月1日に払った1年分のうち、翌年4月から${m - 1}月までの${nx}か月分が次期分です。\n当期の保険料（損益に振り替える額）＝再振替${prev.toLocaleString('ja-JP')}＋支払${P.toLocaleString('ja-JP')}−前払${next.toLocaleString('ja-JP')}＝${pl.toLocaleString('ja-JP')}円。\n摘要には相手勘定を書きます。前払保険料（資産）の期首残高は「前期繰越」、期末残高は「次期繰越」です。`,
+      };
+    } },
+
+  { id: '3-s04', grade: 3, cat: 'ledger3', type: 'sheet',
+    way: '①期首の再振替（前期の未払分を支払利息から差し引く）、②期中の2回の支払い、③決算の未払分の計上、④損益への振替、の順に仕訳を考え、それぞれを2つの勘定に転記します。最後に締め切って、借方と貸方の合計が一致するか確かめます。',
+    hint: '未払分＝借入額×年利×（最後の支払日の翌月から決算日までの月数）/12。',
+    build: (R) => {
+      const L = R.pick([1200000, 2400000, 3600000, 4800000]), r = R.pick([1, 2, 3, 4]), p1 = R.int(5, 8), p2 = p1 + 6;
+      const half = L * r / 100 / 2, k = 15 - p2, acc = L * r / 100 * k / 12, pl = half * 2;
+      const mEnd = (m) => { const mm = ((m - 1) % 12) + 1; return `${mm}/${[31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mm - 1]}`; };
+      const opts = ['前期繰越', '次期繰越', '支払利息', '未払利息', '普通預金', '損益'];
+      const s = (v) => ({ s: v, opts });
+      const tot = (v) => Object.assign(['', '合計', { a: v }], { total: true });
+      return {
+        q: '次の資料にもとづいて、支払利息勘定と未払利息勘定に必要な記入を行い、締め切りなさい（摘要は相手勘定を選びます）。',
+        notesTitle: '資料',
+        notes: ['会計期間は×1年4月1日から×2年3月31日までの1年間である。',
+          `借入金${yen(L)}（年利${r}%）について、毎年${mEnd(p1)}と${mEnd(p2)}に、それまでの6か月分の利息を普通預金口座から支払っている。この借入れは前期以前から続いている。`,
+          '決算日に利息の未払分を月割で計上し、翌期首に再振替仕訳を行っている。',
+          '支払利息勘定の残高は損益勘定に振り替え、未払利息勘定は次期繰越として締め切る。'],
+        sections: [
+          { title: '支払利息（借方）', cols: ['日付', '摘要', '金額'], rows: [[mEnd(p1), s('普通預金'), { a: half }], [mEnd(p2), s('普通預金'), { a: half }], ['3/31', s('未払利息'), { a: acc }], tot(half * 2 + acc)] },
+          { title: '支払利息（貸方）', cols: ['日付', '摘要', '金額'], rows: [['4/1', s('未払利息'), { a: acc }], ['3/31', s('損益'), { a: pl }], tot(half * 2 + acc)] },
+          { title: '未払利息（借方）', cols: ['日付', '摘要', '金額'], rows: [['4/1', s('支払利息'), { a: acc }], ['3/31', s('次期繰越'), { a: acc }], tot(acc * 2)] },
+          { title: '未払利息（貸方）', cols: ['日付', '摘要', '金額'], rows: [['4/1', s('前期繰越'), { a: acc }], ['3/31', s('支払利息'), { a: acc }], tot(acc * 2)] },
+        ],
+        entriesTitle: '当期の仕訳',
+        entries: [
+          { t: '4/1 再振替仕訳（前期の未払分）', d: [['未払利息', acc]], c: [['支払利息', acc]] },
+          { t: `${mEnd(p1)} 6か月分の支払い（${L.toLocaleString('ja-JP')}×${r}%×6/12）`, d: [['支払利息', half]], c: [['普通預金', half]] },
+          { t: `${mEnd(p2)} 6か月分の支払い`, d: [['支払利息', half]], c: [['普通預金', half]] },
+          { t: `3/31 未払分の計上（${k}か月分：${L.toLocaleString('ja-JP')}×${r}%×${k}/12）`, d: [['支払利息', acc]], c: [['未払利息', acc]] },
+          { t: '3/31 損益勘定への振替', d: [['損益', pl]], c: [['支払利息', pl]] },
+        ],
+        exp: `最後の支払日（${mEnd(p2)}）の翌月から3月31日までの${k}か月分が未払いです。\n当期の支払利息（損益に振り替える額）＝支払${(half * 2).toLocaleString('ja-JP')}＋未払${acc.toLocaleString('ja-JP')}−再振替${acc.toLocaleString('ja-JP')}＝${pl.toLocaleString('ja-JP')}円（1年分の利息と同じ）。\n未払利息（負債）の期首残高は「前期繰越」、期末残高は「次期繰越」です。`,
+      };
+    } },
+);
