@@ -205,6 +205,11 @@ select:disabled, input:disabled { background: #fafbfc; color: var(--text); opaci
 .why-acc { font-variant-numeric: tabular-nums; }
 .why-mean { font-size: 13px; color: var(--muted); }
 .rule { font-size: 13px; color: var(--muted); margin-top: 6px !important; }
+.terms { margin: 0; background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 4px 12px; }
+.terms dt { font-weight: 700; font-size: 14px; padding-top: 8px; }
+.terms dd { margin: 0; font-size: 14px; color: var(--text); padding-bottom: 8px; border-bottom: 1px dashed var(--line); }
+.terms dd:last-child { border-bottom: 0; }
+.fb-block .why li { background: #fff; }
 .detail-points { margin: 0; padding-left: 1.2em; }
 .detail-points li { margin-bottom: 4px; }
 

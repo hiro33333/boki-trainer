@@ -284,6 +284,7 @@
         <div class="verdict">${ok ? '◯ 正解' : '✕ 不正解'}</div>
         ${ok ? '' : `<div class="fb-block"><h4>あなたの解答</h4>${userAnswerHtml(q, ans)}</div>`}
         <div class="fb-block"><h4>正解</h4>${correctAnswerHtml(q)}</div>
+        ${q.type === 'journal' ? `<div class="fb-block"><h4>仕訳の読み方</h4>${whyHtml(q)}</div>` : ''}
         <div class="fb-block"><h4>解説</h4><p>${nl(q.exp)}</p></div>
       </div>`;
   }
@@ -420,22 +421,45 @@
       原価: dr ? '原価の発生（集計）' : '原価の振替',
     }[kindOf(a)] || '';
   }
-  function detailHtml(q, open) {
-    const cat = catsOf(q.grade).find((c) => c.id === q.cat);
+  // 解答後に出す「仕訳の読み方」（正解の各行の分類と増減）
+  function whyHtml(q) {
     const why = (lines, side) => lines.map(([a, m]) => `<li>
         <span class="side side-${side}">${side === 'd' ? '借方' : '貸方'}</span>
         <span class="why-acc"><b>${esc(a)}</b> ${fmt(m)}</span>
         <span class="why-mean">${esc(lineMeaning(a, side))}</span>
       </li>`).join('');
+    return `<ul class="why">${why(q.debit, 'd')}${why(q.credit, 'c')}</ul>
+      <p class="rule">資産・費用は借方（左）で増え、負債・純資産・収益は貸方（右）で増えます。</p>`;
+  }
+
+  // 問題文に出てくる用語を用語集から拾う（長い用語に含まれる短い用語は除く）
+  const termCache = {};
+  function termsIn(q) {
+    if (termCache[q.id]) return termCache[q.id];
+    const hits = [];
+    GLOSSARY.forEach(([t, d, ...alias]) => {
+      for (const k of [t].concat(alias)) {
+        const i = q.q.indexOf(k);
+        if (i >= 0) { hits.push({ t, d, i, end: i + k.length }); break; }
+      }
+    });
+    hits.sort((a, b) => (b.end - b.i) - (a.end - a.i));
+    const kept = [];
+    hits.forEach((h) => { if (!kept.some((k) => k.i <= h.i && h.end <= k.end)) kept.push(h); });
+    termCache[q.id] = kept.sort((a, b) => a.i - b.i);
+    return termCache[q.id];
+  }
+
+  // 問題文の下の「解き方・用語解説」（正解は含めない）
+  function detailHtml(q, open) {
+    const cat = catsOf(q.grade).find((c) => c.id === q.cat);
+    const terms = termsIn(q);
     return `<details class="detail-box" ${open ? 'open' : ''}>
-        <summary><h4>詳細解説<span>（正解を含みます）</span></h4></summary>
+        <summary><h4>解き方・用語解説</h4></summary>
         <div class="detail-body">
-          <h5>正解</h5>${correctAnswerHtml(q)}
-          ${q.type === 'journal' ? `<h5>仕訳の読み方</h5>
-            <ul class="why">${why(q.debit, 'd')}${why(q.credit, 'c')}</ul>
-            <p class="rule">資産・費用は借方（左）で増え、負債・純資産・収益は貸方（右）で増えます。</p>` : ''}
-          <h5>解説</h5><p>${nl(q.exp)}</p>
-          ${q.hint ? `<h5>考え方</h5><p>${nl(q.hint)}</p>` : ''}
+          ${q.way ? `<h5>解き方</h5><p>${nl(q.way)}</p>` : ''}
+          ${q.hint ? `<h5>公式</h5><p>${nl(q.hint)}</p>` : ''}
+          ${terms.length ? `<h5>用語解説</h5><dl class="terms">${terms.map((t) => `<dt>${esc(t.t)}</dt><dd>${esc(t.d)}</dd>`).join('')}</dl>` : ''}
           <h5>分野の要点（${esc(cat.name)}）</h5>
           <ul class="detail-points">${cat.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
         </div>
