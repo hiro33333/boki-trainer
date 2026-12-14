@@ -110,7 +110,8 @@
   const GIST_KEY = 'boki.gist';
   const GIST_FILE = 'boki-trainer-progress.json';
   const gist = Object.assign({ token: '', id: '' }, local.get(GIST_KEY, {}));
-  const gs = { state: gist.token ? 'pending' : 'off', at: 0, busy: false, again: false, timer: null };
+  // expired: トークンが無効・期限切れと分かった（成績画面に新しいトークンの入力欄を出す）
+  const gs = { state: gist.token ? 'pending' : 'off', at: 0, busy: false, again: false, timer: null, expired: false };
   const viewsSafe = ['home', 'cats', 'points', 'history']; // 描き直しても入力が消えない画面
 
   function gistApi(path, opt) {
@@ -163,12 +164,19 @@
       }
       gs.at = Date.now();
       gistSet('ok');
-      if (body !== before && viewsSafe.includes(state.view)) render();
+      const revived = gistExpired(false) && state.view === 'history';
+      if (revived || (body !== before && viewsSafe.includes(state.view))) render();
     } catch (e) {
       gistSet(e.status === 401 ? 'auth' : 'error');
+      if (e.status === 401 && gistExpired(true) && state.view === 'history') render();
     }
     gs.busy = false;
     if (gs.again) { gs.again = false; gistSync(); }
+  }
+  function gistExpired(v) { // 期限切れの印を付け外しし、変わったら true を返す
+    if (gs.expired === v) return false;
+    gs.expired = v;
+    return true;
   }
   function gistSchedule() { // 解答のたびに呼ばれる。続けて解いたときはまとめて送る
     if (!gist.token) return;
@@ -1206,6 +1214,20 @@
   }
   function gistCardHtml() {
     const head = '<h3>ほかの端末と成績を共有（GitHub）</h3>';
+    const form = (label) => `<div class="gist-form"><input id="gist-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ghp_…"><button class="btn small" data-act="gistOn">${label}</button></div>`;
+    if (gist.token && gs.expired) {
+      return `<div class="card gist-card">${head}
+        <p id="gist-status" class="gist-${gs.state}">${esc(gistText())}</p>
+        <p class="muted small">これまでの成績は、この端末と GitHub の両方に残っています。新しいトークンを貼り付けると、続きから同期します。</p>
+        <ol class="steps">
+          <li><a href="https://github.com/settings/tokens" target="_blank" rel="noopener">GitHub のトークン一覧</a>を開き、期限切れのトークン（boki-trainer）を選んで「Regenerate token」を押します（または<a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=boki-trainer" target="_blank" rel="noopener">新しく作る</a>）。</li>
+          <li>表示されたトークン（ghp_ で始まる文字列）を下に貼り付けて「接続し直す」を押します。</li>
+          <li>古いトークンはほかの端末でも使えなくなっています。ほかの端末でも、同じ新しいトークンを貼り付けてください。</li>
+        </ol>
+        ${form('接続し直す')}
+        <div class="btn-row left"><button class="btn ghost small" data-act="gistOff">この端末の同期をやめる</button></div>
+      </div>`;
+    }
     if (gist.token) {
       return `<div class="card gist-card">${head}
         <p id="gist-status" class="gist-${gs.state}">${esc(gistText())}</p>
@@ -1220,7 +1242,7 @@
         <li>表示されたトークン（ghp_ で始まる文字列）をコピーして、下に貼り付けて「接続」を押します。トークンはこのとき1回しか表示されないので、ほかの端末用にメモしておいてください。</li>
         <li>ほかの端末でも同じトークンを貼り付けると、同じデータを共有します。</li>
       </ol>
-      <div class="gist-form"><input id="gist-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ghp_…"><button class="btn small" data-act="gistOn">接続</button></div>
+      ${form('接続')}
       <p class="muted small">学習データは、あなたの GitHub アカウントの非公開（secret）Gist「${GIST_FILE}」に保存されます。トークンはこの端末のブラウザ内にだけ保存されます。</p>
     </div>`;
   }
@@ -1349,13 +1371,17 @@
       case 'gistOn': {
         const t = ($app.querySelector('#gist-token') || {}).value;
         if (!t || !t.trim()) return;
+        const prev = gs.expired ? { token: gist.token, id: gist.id } : { token: '', id: '' }; // 期限切れからの接続し直しなら、失敗しても入力欄の画面に戻す
         Object.assign(gist, { token: t.trim(), id: '' });
         local.set(GIST_KEY, gist);
-        gs.at = 0;
+        gs.at = 0; gs.expired = false;
         render();
         gistSync().then(() => {
           if (gs.state === 'auth') {
-            Object.assign(gist, { token: '', id: '' }); local.set(GIST_KEY, gist); gs.state = 'off'; render();
+            Object.assign(gist, prev); local.set(GIST_KEY, gist);
+            gs.expired = !!prev.token;
+            if (!prev.token) gs.state = 'off';
+            render();
             ask('トークンが正しくないか、gist の権限がありません。作り直して貼り付けてください。', 'OK', null);
           } else render();
         });
@@ -1366,7 +1392,7 @@
         ask('この端末での同期をやめますか？（この端末と GitHub 上のデータは消えません）', 'やめる').then((y) => {
           if (!y) return;
           clearTimeout(gs.timer);
-          Object.assign(gist, { token: '', id: '' }); local.set(GIST_KEY, gist); gs.state = 'off';
+          Object.assign(gist, { token: '', id: '' }); local.set(GIST_KEY, gist); gs.state = 'off'; gs.expired = false;
           setSyncState(sync.state); render();
         });
         break;
