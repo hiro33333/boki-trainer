@@ -382,7 +382,7 @@
         ${questionHead(q, `${s.idx + 1} / ${s.list.length}`)}
         ${detailHtml(q, s.detailOpen)}
         <div class="answer-area">${inputHtml(q, s.ans, s.answered)}</div>
-        ${q.type !== 'choice' ? calcHtml(q, s.answered) : ''}
+        ${q.type !== 'choice' ? toolsHtml(q, s.answered) : ''}
         ${s.answered ? feedbackHtml(q, s.ans, s.ok) : ''}
         <div class="btn-row">
           ${s.answered
@@ -498,15 +498,116 @@
       </div>`;
   }
 
-  // ---------- 電卓（計算問題） ----------
-  // 広い画面では右側に固定表示、スマホでは解答欄の下のプルダウン（CSSの @media と同じ条件）
-  const CALC_SIDE_MQ = '(min-width: 641px) and (min-height: 560px)';
-  const calcSide = () => window.matchMedia(CALC_SIDE_MQ).matches;
-  const calcOpen = Object.assign({ side: true, inline: false }, local.get('boki.calcOpen', {}));
-  // 画面の向きや幅が変わって表示位置が切り替わったら、その位置での開閉状態に合わせる
-  const calcMq = window.matchMedia(CALC_SIDE_MQ);
-  const calcSync = () => { const b = document.getElementById('calc'); if (b) b.open = calcSide() ? calcOpen.side : calcOpen.inline; };
-  if (calcMq.addEventListener) calcMq.addEventListener('change', calcSync); else if (calcMq.addListener) calcMq.addListener(calcSync);
+  // ---------- 道具パネル（電卓・メモ） ----------
+  // iPad・PC：画面右側に電卓、その下にメモ（それぞれ表示/非表示）
+  // スマホ：右下の［メモ］［電卓］ボタンで開閉（CSSの @media と同じ条件）
+  const toolsMq = window.matchMedia('(min-width: 641px) and (min-height: 560px)');
+  const toolSide = () => toolsMq.matches;
+  const toolOpen = {
+    side: Object.assign({ calc: true, memo: false }, local.get('boki.toolsSide', {})),
+    phone: { calc: false, memo: false },
+  };
+  function toolsApply() {
+    const t = document.getElementById('tools');
+    if (!t) return;
+    const st = toolOpen[toolSide() ? 'side' : 'phone'];
+    t.classList.toggle('calc-on', st.calc);
+    t.classList.toggle('memo-on', st.memo);
+    t.classList.toggle('any-on', st.calc || st.memo);
+    t.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-expanded', String(st[b.dataset.tool])));
+    memoShowMode();
+  }
+  function toolToggle(name) {
+    const side = toolSide(), st = toolOpen[side ? 'side' : 'phone'];
+    st[name] = !st[name];
+    if (!side && st[name]) st[name === 'calc' ? 'memo' : 'calc'] = false; // スマホは画面が狭いので1つずつ
+    if (side) local.set('boki.toolsSide', toolOpen.side);
+    toolsApply();
+  }
+  window.addEventListener('resize', () => memoDraw());
+  if (toolsMq.addEventListener) toolsMq.addEventListener('change', toolsApply); else if (toolsMq.addListener) toolsMq.addListener(toolsApply);
+
+  // ----- メモ（手書き／キーボード） -----
+  const touchFirst = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+  const memo = { strokes: [], text: '', mode: local.get('boki.memoMode', null) || (touchFirst ? 'hand' : 'text') };
+  let drawing = null;
+  function memoShowMode() {
+    const t = document.getElementById('tools');
+    if (!t) return;
+    t.querySelectorAll('[data-memo="hand"],[data-memo="text"]').forEach((b) => b.classList.toggle('on', b.dataset.memo === memo.mode));
+    t.querySelector('#memo-canvas').hidden = memo.mode !== 'hand';
+    t.querySelector('#memo-text').hidden = memo.mode !== 'text';
+    t.querySelector('[data-memo="undo"]').hidden = memo.mode !== 'hand';
+    memoDraw();
+  }
+  function memoCtx(cv) {
+    const ctx = cv.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 2.2; ctx.strokeStyle = '#1f2933'; ctx.fillStyle = '#1f2933';
+    return ctx;
+  }
+  // 見えているときにキャンバスの大きさを合わせて全部描き直す
+  function memoDraw() {
+    const cv = document.getElementById('memo-canvas');
+    if (!cv || !cv.offsetWidth) return;
+    const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const ctx = memoCtx(cv);
+    ctx.clearRect(0, 0, w, h);
+    memo.strokes.forEach((s) => memoStroke(ctx, s, 0));
+  }
+  function memoStroke(ctx, s, from) {
+    if (s.length === 1) { ctx.beginPath(); ctx.arc(s[0][0], s[0][1], 1.3, 0, Math.PI * 2); ctx.fill(); return; }
+    ctx.beginPath();
+    ctx.moveTo(s[Math.max(0, from - 1)][0], s[Math.max(0, from - 1)][1]);
+    for (let i = Math.max(1, from); i < s.length; i++) ctx.lineTo(s[i][0], s[i][1]);
+    ctx.stroke();
+  }
+  function memoAct(k) {
+    if (k === 'hand' || k === 'text') { memo.mode = k; local.set('boki.memoMode', k); memoShowMode(); return; }
+    if (k === 'undo') { memo.strokes.pop(); memoDraw(); return; }
+    if (k === 'clear') {
+      if (memo.mode === 'hand') { memo.strokes = []; memoDraw(); }
+      else { memo.text = ''; const ta = document.getElementById('memo-text'); if (ta) ta.value = ''; }
+    }
+  }
+  const memoPt = (cv, e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  $app.addEventListener('pointerdown', (e) => {
+    const cv = e.target.closest && e.target.closest('#memo-canvas');
+    if (!cv || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault();
+    if (cv.setPointerCapture) cv.setPointerCapture(e.pointerId);
+    drawing = { id: e.pointerId, cv, pts: [memoPt(cv, e)] };
+    memo.strokes.push(drawing.pts);
+    memoStroke(memoCtx(cv), drawing.pts, 0);
+  });
+  $app.addEventListener('pointermove', (e) => {
+    if (!drawing || e.pointerId !== drawing.id) return;
+    e.preventDefault();
+    const n = drawing.pts.length;
+    (e.getCoalescedEvents ? e.getCoalescedEvents() : [e]).forEach((ev) => drawing.pts.push(memoPt(drawing.cv, ev)));
+    if (drawing.pts.length === n) drawing.pts.push(memoPt(drawing.cv, e));
+    memoStroke(memoCtx(drawing.cv), drawing.pts, n);
+  });
+  const memoEnd = (e) => { if (drawing && e.pointerId === drawing.id) drawing = null; };
+  $app.addEventListener('pointerup', memoEnd);
+  $app.addEventListener('pointercancel', memoEnd);
+
+  function memoHtml() {
+    return `<section class="tool memo-tool" aria-label="メモ">
+        <div class="tool-head" data-tool="memo" role="button" tabindex="0"><h4>メモ</h4>
+          <span class="seg-mini"><button type="button" data-memo="hand">手書き</button><button type="button" data-memo="text">キーボード</button></span>
+          <span class="tool-tg"></span></div>
+        <div class="tool-body">
+          <canvas id="memo-canvas" class="memo-canvas" aria-label="手書きメモ"></canvas>
+          <textarea id="memo-text" class="memo-text" placeholder="計算の途中や気づいたことをメモ" aria-label="メモ">${esc(memo.text)}</textarea>
+          <div class="memo-actions"><button type="button" class="btn small ghost" data-memo="undo">1つ戻す</button><button type="button" class="btn small ghost" data-memo="clear">全部消す</button></div>
+        </div>
+      </section>`;
+  }
+
+  // ----- 電卓 -----
   const calc = { expr: '', prev: '', done: false, err: false };
   const CALC_OPS = '+−×÷';
 
@@ -606,13 +707,12 @@
 
   function calcHtml(q, locked) {
     const je = q.type === 'journal';
-    const open = calcSide() ? calcOpen.side : calcOpen.inline;
     const keys = [['C', 'c', 'fn'], ['⌫', 'bs', 'fn'], ['%', '%', 'fn'], ['÷', '÷', 'op'],
       '7', '8', '9', ['×', '×', 'op'], '4', '5', '6', ['−', '−', 'op'],
       '1', '2', '3', ['+', '+', 'op'], '0', '00', '.', ['=', '=', 'eq']];
-    return `<details class="calc-box" id="calc" ${open ? 'open' : ''}>
-        <summary><h4>電卓</h4></summary>
-        <div class="calc-body">
+    return `<section class="tool calc-tool" id="calc" aria-label="電卓">
+        <div class="tool-head" data-tool="calc" role="button" tabindex="0"><h4>電卓</h4><span class="tool-tg"></span></div>
+        <div class="tool-body calc-body">
           <div class="calc-disp"><div class="calc-expr" id="calc-expr"></div><div class="calc-val" id="calc-val">0</div></div>
           <div class="calc-keys">${keys.map((k) => {
             const [label, key, cls] = Array.isArray(k) ? k : [k, k, ''];
@@ -621,7 +721,19 @@
           ${locked ? '' : `<button type="button" class="btn small ghost calc-put" data-calc="put">${je ? '計算結果を金額欄に入れる' : '計算結果を解答欄に入れる'}</button>
           ${je ? '<p class="calc-note" id="calc-note">最後にタップした金額欄に入ります。</p>' : ''}`}
         </div>
-      </details>`;
+      </section>`;
+  }
+
+  // 電卓とメモをまとめた道具パネル（位置はCSSで画面に合わせる）
+  function toolsHtml(q, locked) {
+    return `<div class="tools" id="tools">
+        ${calcHtml(q, locked)}
+        ${memoHtml()}
+        <div class="fab-row">
+          <button type="button" class="fab" data-tool="memo" aria-label="メモ">メモ</button>
+          <button type="button" class="fab" data-tool="calc" aria-label="電卓">電卓</button>
+        </div>
+      </div>`;
   }
 
   // ---------- 模擬テスト ----------
@@ -679,7 +791,7 @@
         ${questionHead(q, `第${s.idx + 1}問`)}
         ${s.hint ? hintHtml(q, s.hintLv[s.idx], s.hintClosed[s.idx]) : ''}
         <div class="answer-area">${inputHtml(q, s.answers[s.idx], false)}</div>
-        ${q.type !== 'choice' ? calcHtml(q, false) : ''}
+        ${q.type !== 'choice' ? toolsHtml(q, false) : ''}
         <div class="btn-row">
           <button class="btn ghost" data-act="prev" ${s.idx === 0 ? 'disabled' : ''}>← 前へ</button>
           ${s.idx + 1 < s.list.length ? '<button class="btn ghost" data-act="tnext">次へ →</button>' : ''}
@@ -800,6 +912,7 @@
     if (state.view === 'test' && session && session.endAt && !timerId) timerId = setInterval(tickTimer, 500);
     if (state.view === 'test') tickTimer();
     updateTotals();
+    toolsApply();
     calcShow();
   }
 
@@ -817,12 +930,14 @@
     je.classList.toggle('unbalanced', off);
     $app.querySelector('#je-msg').hidden = !off;
   }
-  $app.addEventListener('input', (e) => { if (e.target.closest('#je')) updateTotals(); });
+  $app.addEventListener('input', (e) => {
+    if (e.target.closest('#je')) updateTotals();
+    if (e.target.id === 'memo-text') memo.text = e.target.value;
+  });
 
   // ヒントをたたんだ・ひらいた状態を覚えておく（問題を移動して戻っても保つ）
   $app.addEventListener('toggle', (e) => {
     const d = e.target;
-    if (d.id === 'calc') { calcOpen[calcSide() ? 'side' : 'inline'] = d.open; local.set('boki.calcOpen', calcOpen); return; }
     if (d.classList && d.classList.contains('detail-box') && session) { session.detailOpen = d.open; return; }
     if (!d.classList || !d.classList.contains('hint-box') || !session || !session.hintClosed) return;
     const i = Number(d.dataset.hint);
@@ -835,6 +950,10 @@
   $app.addEventListener('click', (e) => {
     const ck = e.target.closest('[data-calc]');
     if (ck) { calcKey(ck.dataset.calc); return; }
+    const mk = e.target.closest('[data-memo]');
+    if (mk) { memoAct(mk.dataset.memo); return; }
+    const tk = e.target.closest('[data-tool]');
+    if (tk) { toolToggle(tk.dataset.tool); return; }
     const el = e.target.closest('[data-act]');
     if (!el || el.disabled) return;
     const act = el.dataset.act, arg = el.dataset.arg;
@@ -911,15 +1030,18 @@
   document.addEventListener('keydown', (e) => {
     if (document.getElementById('modal')) { if (e.key === 'Escape') closeModal(false); return; }
     if (e.key !== 'Enter' || state.view !== 'practice' || e.isComposing) return;
-    if (e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON') return;
+    if (e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON' || e.target.tagName === 'TEXTAREA' || e.target.closest('#tools')) return;
     const btn = document.getElementById('primary');
     if (btn) { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); btn.click(); }
   });
 
   // 電卓をキーボードでも操作（入力欄にいるときは入力欄を優先）
   document.addEventListener('keydown', (e) => {
+    if (e.target.classList && e.target.classList.contains('tool-head') && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault(); toolToggle(e.target.dataset.tool); return;
+    }
     const box = document.getElementById('calc');
-    if (!box || !box.open || document.getElementById('modal') || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (!box || !toolOpen[toolSide() ? 'side' : 'phone'].calc || document.getElementById('modal') || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     const t = e.target, inCalc = box.contains(t);
     if (!inCalc && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
     const map = { '+': '+', '-': '−', '*': '×', '/': '÷', '%': '%', '.': '.', '=': '=', Backspace: 'bs', Delete: 'c', Escape: 'c' };

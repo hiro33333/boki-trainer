@@ -253,21 +253,41 @@ table.simple .bar-cell .progress { margin: 0; }
 .modal-box p { margin: 0; }
 .modal-box .btn-row { margin-top: 18px; }
 
-/* 電卓（計算問題）：スマホは解答欄の下のプルダウン */
-.calc-box { background: #f7f5fc; border: 1px solid #d6c8f0; border-radius: 8px; margin: 14px 0 4px; }
-.calc-box summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; cursor: pointer; list-style: none; }
-.calc-box summary::-webkit-details-marker { display: none; }
-.calc-box summary::after { content: "▼"; font-size: 12px; color: #5b3a99; }
-.calc-box[open] summary::after { content: "▲"; }
-.calc-box h4 { margin: 0; font-size: 14px; color: #5b3a99; }
-.calc-body { padding: 0 12px 12px; max-width: 360px; }
+/* 道具パネル（電卓・メモ）
+   スマホ：右下の［メモ］［電卓］ボタンで開閉し、ボタンの上にパネルを出す
+   iPad・PC：画面右側に電卓、その下にメモ（見出しを押して表示/非表示） */
+.tools {
+  position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 30;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none;
+}
+.tools > * { pointer-events: auto; }
+.tool {
+  display: none; width: 100%; max-width: 380px; background: #f7f5fc; border: 1px solid #d6c8f0; border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(15, 23, 35, .22); max-height: calc(100vh - 110px); overflow: auto;
+}
+.tools.calc-on .calc-tool, .tools.memo-on .memo-tool { display: block; }
+.tool-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; cursor: pointer; -webkit-user-select: none; user-select: none; }
+.tool-head h4 { margin: 0; font-size: 14px; color: #5b3a99; }
+.tool-tg { margin-left: auto; font-size: 12px; color: #5b3a99; white-space: nowrap; }
+.tool-tg::after { content: "閉じる ✕"; }
+.tool-body { padding: 0 12px 12px; }
+.fab-row { display: flex; gap: 10px; }
+.fab {
+  width: 58px; height: 58px; border-radius: 50%; border: 1px solid #d6c8f0; background: #fff; color: #5b3a99;
+  font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; touch-action: manipulation;
+  box-shadow: 0 4px 14px rgba(15, 23, 35, .2);
+}
+.fab[aria-expanded="true"] { background: #5b3a99; border-color: #5b3a99; color: #fff; }
+main.inner:has(.tools) { padding-bottom: 90px; }
+
+/* 電卓 */
 .calc-disp { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; text-align: right; margin-bottom: 8px; }
 .calc-expr { font-size: 13px; color: var(--muted); min-height: 1.5em; overflow-wrap: anywhere; }
 .calc-val { font-size: 26px; font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .calc-val.err { font-size: 15px; color: var(--ng); }
 .calc-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .calc-keys button {
-  font-family: inherit; font-size: 19px; padding: 11px 0; border: 1px solid var(--line); border-radius: 6px;
+  font-family: inherit; font-size: 19px; padding: 10px 0; border: 1px solid var(--line); border-radius: 6px;
   background: #fff; color: var(--text); cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none;
 }
 .calc-keys button:active { background: var(--primary-l); }
@@ -280,20 +300,48 @@ table.simple .bar-cell .progress { margin: 0; }
 .calc-note { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
 @keyframes flash { from { background: #e4dbf7; } to { background: #fff; } }
 
-/* iPad・PC：画面右側に固定表示（表示/非表示を切り替え） */
-@media (min-width: 641px) and (min-height: 560px) {
-  .calc-box { position: fixed; right: 16px; top: 72px; width: 272px; margin: 0; z-index: 20; box-shadow: 0 6px 24px rgba(15, 23, 35, .14); max-height: calc(100vh - 88px); overflow: auto; }
-  .calc-box[open] summary::after { content: "隠す ▶"; font-size: 12px; }
-  .calc-box:not([open]) { width: auto; }
-  .calc-box:not([open]) summary::after { content: "◀ 表示"; }
-  .calc-box:not([open]) summary { padding: 10px 14px; }
-  main.inner:has(.calc-box[open]) { margin-right: max(304px, calc((100% - 860px) / 2)); }
+/* メモ */
+.seg-mini { display: inline-flex; border: 1px solid #d6c8f0; border-radius: 6px; overflow: hidden; margin-left: 4px; }
+.seg-mini button { border: 0; background: #fff; color: #5b3a99; font-family: inherit; font-size: 12px; padding: 4px 8px; cursor: pointer; touch-action: manipulation; }
+.seg-mini button + button { border-left: 1px solid #d6c8f0; }
+.seg-mini button.on { background: #5b3a99; color: #fff; }
+.memo-canvas {
+  display: block; width: 100%; height: 260px; border: 1px solid var(--line); border-radius: 6px; touch-action: none; cursor: crosshair;
+  background-color: #fff; background-image: linear-gradient(#eef1f5 1px, transparent 1px), linear-gradient(90deg, #eef1f5 1px, transparent 1px); background-size: 20px 20px;
 }
-/* iPad 縦など、電卓を出すと仕訳欄が狭くなるときは借方・貸方を縦に並べる */
+.memo-text { display: block; width: 100%; height: 260px; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; font-family: inherit; font-size: 16px; line-height: 1.6; resize: vertical; }
+.memo-text:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-l); }
+.memo-canvas[hidden], .memo-text[hidden], .memo-actions [hidden] { display: none; }
+.memo-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; }
+
+@media (min-width: 641px) and (min-height: 560px) {
+  .tools {
+    left: auto; bottom: auto; top: 72px; right: 16px; width: 272px; align-items: stretch; gap: 10px;
+    max-height: calc(100vh - 88px); overflow-y: auto; overscroll-behavior: contain;
+  }
+  .fab-row { display: none; }
+  .tool { display: block; max-width: none; max-height: none; overflow: visible; box-shadow: 0 6px 24px rgba(15, 23, 35, .14); border-radius: 10px; }
+  .tool-tg::after { content: "隠す ▶"; }
+  .tools:not(.calc-on) .calc-tool, .tools:not(.memo-on) .memo-tool { align-self: flex-end; }
+  .tools:not(.calc-on) .calc-tool .tool-body, .tools:not(.memo-on) .memo-tool .tool-body,
+  .tools:not(.memo-on) .memo-tool .seg-mini { display: none; }
+  .tools:not(.calc-on) .calc-tool .tool-tg::after, .tools:not(.memo-on) .memo-tool .tool-tg::after { content: "◀ 表示"; }
+  .calc-keys button { padding: 7px 0; font-size: 18px; }
+  .calc-disp { padding: 4px 10px; margin-bottom: 6px; }
+  .calc-val { font-size: 24px; }
+  /* メモを開いているときは、画面の残りの高さいっぱいに広げる */
+  .tools.memo-on { height: calc(100vh - 88px); scrollbar-width: thin; }
+  .tools.memo-on .memo-tool { flex: 1 1 auto; min-height: 240px; display: flex; flex-direction: column; }
+  .tools.memo-on .memo-tool .tool-body { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+  .memo-canvas, .memo-text { flex: 1 1 auto; height: auto; min-height: 140px; resize: none; }
+  main.inner:has(.tools) { padding-bottom: 0; }
+  main.inner:has(.tools.any-on) { margin-right: max(304px, calc((100% - 860px) / 2)); }
+}
+/* iPad 縦など、道具パネルを出すと仕訳欄が狭くなるときは借方・貸方を縦に並べる */
 @media (min-width: 641px) and (max-width: 940px) and (min-height: 560px) {
-  main.inner:has(.calc-box[open]) .jx { grid-template-columns: minmax(0, 1fr); gap: 12px; border: 0; border-radius: 0; overflow: visible; background: none; }
-  main.inner:has(.calc-box[open]) .je-side { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
-  main.inner:has(.calc-box[open]) .jx.unbalanced .je-side { border-color: #f0b4ad; }
+  main.inner:has(.tools.any-on) .jx { grid-template-columns: minmax(0, 1fr); gap: 12px; border: 0; border-radius: 0; overflow: visible; background: none; }
+  main.inner:has(.tools.any-on) .je-side { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+  main.inner:has(.tools.any-on) .jx.unbalanced .je-side { border-color: #f0b4ad; }
 }
 
 @media (max-width: 640px) {
