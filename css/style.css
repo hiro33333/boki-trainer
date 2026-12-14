@@ -333,9 +333,11 @@ table.sheet.result td.c-ng { background: #fff1ef; }
   display: none; width: 100%; max-width: 380px; background: #f7f5fc; border: 1px solid #d6c8f0; border-radius: 12px;
   box-shadow: 0 8px 28px rgba(15, 23, 35, .22); max-height: calc(100vh - 110px); overflow: auto;
 }
-.tools.calc-on .calc-tool, .tools.memo-on .memo-tool, .tools.ref-on .ref-tool { display: block; }
-/* スマホの［資料］：画面の下半分ほどに収め、上に解答欄が見えるようにする（資料は中でスクロール） */
-.ref-tool { max-width: 480px; max-height: 58vh; background: #fff; }
+.tools.calc-on .calc-tool, .tools.memo-on .memo-tool, .tools.given-on .ref-given, .tools.notes-on .ref-notes { display: block; }
+/* スマホの［試算表］［整理事項］：ヘッダーのあたりまで伸ばす（資料は中でスクロール） */
+.ref-tool { max-width: 480px; max-height: calc(100vh - 140px); max-height: calc(100dvh - 140px); background: #fff; }
+.ref-body.one .sheet-sec > h4, .ref-body .sheet-notes > h4 { display: none; }
+.ref-body .sheet-notes { margin-top: 0; }
 .ref-tool .tool-head { position: sticky; top: 0; z-index: 1; background: #fff; border-bottom: 1px solid #ece6f8; margin-bottom: 8px; }
 .ref-body { overflow-x: auto; }
 .ref-body .sheet-sec:last-child, .ref-body .sheet-notes:last-child { margin-bottom: 0; }
@@ -350,6 +352,7 @@ table.sheet.result td.c-ng { background: #fff1ef; }
   font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; touch-action: manipulation;
   box-shadow: 0 4px 14px rgba(15, 23, 35, .2);
 }
+.fab.fab-sm { padding: 0; font-size: 12.5px; letter-spacing: -.03em; white-space: nowrap; }
 .fab[aria-expanded="true"] { background: #5b3a99; border-color: #5b3a99; color: #fff; }
 main.inner:has(.tools) { padding-bottom: 90px; }
 /* スマホ：解答後の「次の問題へ」を右下の［メモ］［電卓］の上に浮かせる（選択問題は電卓がないので単独で右下） */
@@ -358,7 +361,7 @@ main.inner:has(.tools) { padding-bottom: 90px; }
 .tools.kb .next-fab { display: none; }
 @media (max-width: 640px), (max-height: 559px) {
   .tools:has(.next-fab) .tool { max-height: calc(100vh - 170px); }
-  .tools:has(.next-fab) .ref-tool { max-height: min(58vh, calc(100vh - 170px)); }
+  .tools:has(.next-fab) .ref-tool { max-height: calc(100vh - 190px); max-height: calc(100dvh - 190px); }
   main.inner:has(.next-fab) { padding-bottom: 150px; }
   main.inner:has(.next-float) { padding-bottom: 80px; }
 }

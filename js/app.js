@@ -351,12 +351,17 @@
   }
   // 問題の資料（残高試算表など）と決算整理事項
   function sheetGivenHtml(q) {
+    return givenTablesHtml(q) + notesBoxHtml(q);
+  }
+  function givenTablesHtml(q) {
     const tbl = (g) => `<div class="sheet-sec"><h4>${esc(g.title)}</h4><table class="sheet given">
         <thead><tr>${g.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead>
         <tbody>${g.rows.map((r) => `<tr>${r.map((c) => (typeof c === 'number' ? `<td class="num">${fmt(c)}</td>` : `<td>${esc(c || '')}</td>`)).join('')}</tr>`).join('')}</tbody>
       </table></div>`;
-    return `${(q.given || []).map(tbl).join('')}
-      ${q.notes && q.notes.length ? `<div class="sheet-notes"><h4>${esc(q.notesTitle || '決算整理事項')}</h4><ol>${q.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ol></div>` : ''}`;
+    return (q.given || []).map(tbl).join('');
+  }
+  function notesBoxHtml(q) {
+    return q.notes && q.notes.length ? `<div class="sheet-notes"><h4>${esc(q.notesTitle || '決算整理事項')}</h4><ol>${q.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ol></div>` : '';
   }
   // 解答欄。mode: 'input'（入力）/ 'result'（採点結果）
   function sheetHtml(q, ans, mode) {
@@ -746,12 +751,12 @@
   // ---------- 道具パネル（電卓・メモ） ----------
   // iPad・PC：画面右側に電卓、その下にメモ（それぞれ表示/非表示）
   // スマホ：右下の［メモ］［電卓］ボタンで開閉（CSSの @media と同じ条件）
-  //   総合問題（試算表・決算整理事項・勘定記入の資料がある問題）は［資料］ボタンも出し、上へ戻らずに資料を見られるようにする
+  //   総合問題は［試算表］［整理事項］（勘定記入は［資料］）のボタンも出し、上へ戻らずに資料を見られるようにする
   const toolsMq = window.matchMedia('(min-width: 641px) and (min-height: 560px)');
   const toolSide = () => toolsMq.matches;
   const toolOpen = {
     side: Object.assign({ calc: true, memo: false }, local.get('boki.toolsSide', {})),
-    phone: { calc: false, memo: false, ref: false },
+    phone: { calc: false, memo: false, given: false, notes: false },
   };
   function toolsApply() {
     const t = document.getElementById('tools');
@@ -759,7 +764,8 @@
     const st = toolOpen[toolSide() ? 'side' : 'phone'];
     t.classList.toggle('calc-on', st.calc);
     t.classList.toggle('memo-on', st.memo);
-    t.classList.toggle('ref-on', !!st.ref);
+    t.classList.toggle('given-on', !!st.given);
+    t.classList.toggle('notes-on', !!st.notes);
     t.classList.toggle('any-on', st.calc || st.memo);
     t.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-expanded', String(!!st[b.dataset.tool])));
     memoFitHeight();
@@ -1045,30 +1051,45 @@
   // 電卓とメモをまとめた道具パネル（位置はCSSで画面に合わせる）
   // 別の問題に移ったら、電卓とメモを空にする（同じ問題で解答・答え合わせをしたときはそのまま）
   let toolsQ = null;
-  // スマホの［資料］：問題文の下の資料（残高試算表・決算整理事項など）と同じものを前面に出す
-  const hasRef = (q) => q.type === 'sheet' && ((q.given || []).length > 0 || (q.notes || []).length > 0);
-  function refHtml(q) {
-    return `<section class="tool ref-tool" aria-label="資料">
-        <div class="tool-head" data-tool="ref" role="button" tabindex="0"><h4>問題の資料</h4><span class="tool-tg"></span></div>
-        <div class="tool-body ref-body">${sheetGivenHtml(q)}</div>
+  // スマホの［試算表］［整理事項］：問題文の下の資料と同じものを、それぞれ別のパネルで前面に出す
+  // （パネルの見出しに資料の名前を出すので、中の見出しは CSS で隠す）
+  function refParts(q) {
+    if (q.type !== 'sheet') return [];
+    const parts = [], g = q.given || [];
+    if (g.length) {
+      const name = g.length === 1 ? g[0].title : '問題の資料';
+      parts.push({ key: 'given', name, fab: g.every((x) => x.title.includes('試算表')) ? '試算表' : '資料', html: givenTablesHtml(q) });
+    }
+    if (q.notes && q.notes.length) {
+      const name = q.notesTitle || '決算整理事項';
+      parts.push({ key: 'notes', name, fab: name === '決算整理事項' ? '整理事項' : name, html: notesBoxHtml(q) });
+    }
+    return parts;
+  }
+  function refHtml(p) {
+    return `<section class="tool ref-tool ref-${p.key}" aria-label="${esc(p.name)}">
+        <div class="tool-head" data-tool="${p.key}" role="button" tabindex="0"><h4>${esc(p.name)}</h4><span class="tool-tg"></span></div>
+        <div class="tool-body ref-body${p.key === 'given' && p.name !== '問題の資料' ? ' one' : ''}">${p.html}</div>
       </section>`;
   }
   function toolsHtml(q, locked, next) {
     if (q !== toolsQ) {
       toolsQ = q;
-      if (!hasRef(q)) toolOpen.phone.ref = false;
+      const has = refParts(q).map((p) => p.key);
+      ['given', 'notes'].forEach((k) => { if (!has.includes(k)) toolOpen.phone[k] = false; });
       Object.assign(calc, { expr: '', prev: '', done: false, err: false });
       calcTarget = null;
       memo.strokes = [];
       memo.text = '';
     }
+    const refs = refParts(q);
     return `<div class="tools" id="tools">
         ${calcHtml(q, locked)}
         ${memoHtml()}
-        ${hasRef(q) ? refHtml(q) : ''}
+        ${refs.map(refHtml).join('')}
         ${next || ''}
         <div class="fab-row">
-          ${hasRef(q) ? '<button type="button" class="fab" data-tool="ref" aria-label="資料">資料</button>' : ''}
+          ${refs.map((p) => `<button type="button" class="fab${p.fab.length >= 4 ? ' fab-sm' : ''}" data-tool="${p.key}" aria-label="${esc(p.name)}">${esc(p.fab)}</button>`).join('')}
           <button type="button" class="fab" data-tool="memo" aria-label="メモ">メモ</button>
           <button type="button" class="fab" data-tool="calc" aria-label="電卓">電卓</button>
         </div>
