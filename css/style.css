@@ -431,8 +431,8 @@ main.inner:has(.tools) { padding-bottom: 90px; }
   :root { --tw: 272px; }
   /* 電卓・メモの列の幅：電卓の倍率に合わせて広げる（問題欄がせまくなりすぎないよう画面幅の半分まで） */
   :root { --tw-z: min(calc(var(--tw) * var(--calc-z, 1)), 50vw); }
-  /* 列の幅：ふつうは電卓の幅。整理事項を列で開いているときは、1行に25文字くらい入る幅まで広げる（電卓の大きさは変えない） */
-  :root { --notes-w: min(calc((26 * 14px + 48px) * var(--ref-z, 1) + 28px), 55vw); --col-w: var(--tw-z); }
+  /* 列の幅：ふつうは電卓の幅。整理事項を列で開いているときは、1行に20文字くらい入る幅まで広げる（電卓の大きさは変えない） */
+  :root { --notes-w: min(calc((21 * 14px + 48px) * var(--ref-z, 1) + 28px), 55vw); --col-w: var(--tw-z); }
   :root:has(#tools.notes-on .ref-notes:not(.float)) { --col-w: max(var(--tw-z), var(--notes-w)); }
   .tools.calc-on .calc-tool:not(.float) { width: var(--tw-z); align-self: flex-end; }
   /* 倍率：電卓は見出しより下（表示・キー・ボタン）をまとめて拡大縮小、メモはキーボード入力の文字 */
