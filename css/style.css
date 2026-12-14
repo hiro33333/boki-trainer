@@ -168,6 +168,15 @@ select:disabled, input:disabled { background: #fafbfc; color: var(--text); opaci
 .fb-block table.je { background: #fff; min-width: 0; }
 .ans-text { font-weight: 600; }
 
+/* ヒント */
+.hints { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.hint-box { width: 100%; background: #fff8e6; border: 1px solid #f2d49b; border-radius: 8px; padding: 10px 14px; font-size: 15px; }
+.hint-box h4 { margin: 0 0 4px; font-size: 13px; color: #8a5a00; }
+.hint-box p, .hint-box ul { margin: 0; }
+.hint-box ul { padding-left: 1.2em; }
+.hint-box li { margin-bottom: 4px; }
+.hint-tag { margin-left: 8px; background: #fff4e0; border-color: #f2d49b; color: #8a5a00; }
+
 /* テスト */
 .test-bar { display: flex; justify-content: space-between; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 16px; margin-bottom: 10px; font-size: 14px; position: sticky; top: 0; z-index: 5; }
 .timer { font-weight: 700; font-variant-numeric: tabular-nums; }

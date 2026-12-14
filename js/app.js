@@ -402,6 +402,34 @@
     if (fb) fb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
+  // ---------- ヒント（ヒントあり模擬テスト用） ----------
+  const hintCache = {};
+  function hintsFor(q) {
+    if (hintCache[q.id]) return hintCache[q.id];
+    const cat = catsOf(q.grade).find((c) => c.id === q.cat);
+    const hs = [{ title: `分野の要点（${cat.name}）`, html: `<ul>${cat.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` }];
+    if (q.type === 'journal') {
+      const uniq = (ls) => [...new Set(ls.map((l) => l[0]))];
+      const d = uniq(q.debit), c = uniq(q.credit);
+      hs.push({ title: '勘定科目の数', html: `<p>借方は${d.length}つ、貸方は${c.length}つの勘定科目を使います。</p>` });
+      const names = (xs) => xs.map((x) => `「${esc(x)}」`).join('');
+      hs.push({ title: '使う勘定科目', html: `<p>借方：${names(d)}<br>貸方：${names(c)}</p>` });
+    } else if (q.type === 'choice') {
+      const wrong = shuffle(q.options.map((_, i) => i).filter((i) => i !== q.answer)).slice(0, 2).sort();
+      hs.push({ title: '選択肢をしぼる', html: `<p>${wrong.map((i) => `「${'アイウエオ'[i]}」`).join('と')}は不正解です。</p>` });
+    }
+    if (q.hint) hs.push({ title: '考え方', html: `<p>${nl(q.hint)}</p>` });
+    hintCache[q.id] = hs;
+    return hs;
+  }
+  function hintHtml(q, lv) {
+    const hs = hintsFor(q);
+    return `<div class="hints">
+        ${hs.slice(0, lv).map((h, i) => `<div class="hint-box"><h4>ヒント${i + 1}：${esc(h.title)}</h4>${h.html}</div>`).join('')}
+        ${lv < hs.length ? `<button class="btn small ghost" data-act="hint">ヒント${lv + 1}を見る（全${hs.length}）</button>` : ''}
+      </div>`;
+  }
+
   // ---------- 模擬テスト ----------
   function viewTestSetup() {
     const g = state.grade;
@@ -418,7 +446,12 @@
           <label><input type="radio" name="t" value="2"><span>1問2分</span></label>
           <label><input type="radio" name="t" value="0"><span>なし</span></label>
         </div>
-        <p class="muted">全分野からランダムに出題します。70%以上の正解で合格です。</p>
+        <h3>形式</h3>
+        <div class="seg" id="seg-mode">
+          <label><input type="radio" name="mode" value="exam" checked><span>本番形式</span></label>
+          <label><input type="radio" name="mode" value="hint"><span>ヒントあり</span></label>
+        </div>
+        <p class="muted">全分野からランダムに出題します。70%以上の正解で合格です。<br>「ヒントあり」は練習用で、成績・苦手リスト・テスト履歴には記録されません。</p>
         <div class="center"><button class="btn" data-act="startTest">テスト開始</button></div>
       </div>`;
   }
@@ -426,8 +459,9 @@
   function startTest() {
     const n = Number($app.querySelector('input[name="n"]:checked').value);
     const t = Number($app.querySelector('input[name="t"]:checked').value);
+    const hint = $app.querySelector('input[name="mode"]:checked').value === 'hint';
     const list = shuffle(QUESTIONS.filter((q) => q.grade === state.grade)).slice(0, n);
-    session = { kind: 'test', list, idx: 0, answers: list.map(() => null), start: Date.now(), endAt: t ? Date.now() + t * 60000 * n : null };
+    session = { kind: 'test', hint, hintLv: list.map(() => 0), list, idx: 0, answers: list.map(() => null), start: Date.now(), endAt: t ? Date.now() + t * 60000 * n : null };
     go('test');
   }
 
@@ -442,7 +476,7 @@
     const answeredCount = s.answers.filter((a, i) => !isBlank(s.list[i], a)).length;
     return `
       <div class="test-bar">
-        <span>${state.grade}級 模擬テスト</span>
+        <span>${state.grade}級 模擬テスト${s.hint ? '（ヒントあり）' : ''}</span>
         <span>解答済み ${answeredCount}/${s.list.length}</span>
         <span id="timer" class="timer">${s.endAt ? '' : '時間制限なし'}</span>
       </div>
@@ -450,6 +484,7 @@
       <div class="card question">
         ${questionHead(q, `第${s.idx + 1}問`)}
         <div class="answer-area">${inputHtml(q, s.answers[s.idx], false)}</div>
+        ${s.hint ? hintHtml(q, s.hintLv[s.idx]) : ''}
         <div class="btn-row">
           <button class="btn ghost" data-act="prev" ${s.idx === 0 ? 'disabled' : ''}>← 前へ</button>
           ${s.idx + 1 < s.list.length ? '<button class="btn ghost" data-act="tnext">次へ →</button>' : ''}
@@ -475,12 +510,14 @@
     const s = session;
     if (timerId) { clearInterval(timerId); timerId = null; }
     const results = s.list.map((q, i) => check(q, s.answers[i]));
-    results.forEach((ok, i) => recordResult(s.list[i], ok));
     const correct = results.filter(Boolean).length;
     const score = Math.round((correct / s.list.length) * 100);
-    data.history = data.history.concat([{ date: Date.now(), grade: state.grade, score, correct, total: s.list.length, sec: Math.round((Date.now() - s.start) / 1000) }]).slice(-100);
-    saveLocal();
-    pushRemote();
+    if (!s.hint) { // ヒントありテストは成績・苦手リスト・履歴に記録しない
+      results.forEach((ok, i) => recordResult(s.list[i], ok));
+      data.history = data.history.concat([{ date: Date.now(), grade: state.grade, score, correct, total: s.list.length, sec: Math.round((Date.now() - s.start) / 1000) }]).slice(-100);
+      saveLocal();
+      pushRemote();
+    }
     closeModal(false);
     session = Object.assign({}, s, { kind: 'testResult', results, correct, score, timeup });
     go('testResult');
@@ -492,9 +529,10 @@
     const byCat = {};
     s.list.forEach((q, i) => { const b = byCat[q.cat] || (byCat[q.cat] = { n: 0, c: 0 }); b.n++; if (s.results[i]) b.c++; });
     return `
-      <div class="page-head"><h2>模擬テスト　結果</h2></div>
+      <div class="page-head"><h2>模擬テスト${s.hint ? '（ヒントあり）' : ''}　結果</h2></div>
       <div class="card center result-card ${pass ? 'pass' : 'fail'}">
         ${s.timeup ? '<p class="muted">時間切れのため自動で採点しました。</p>' : ''}
+        ${s.hint ? `<p class="muted">ヒントありのテストなので、成績・苦手リスト・テスト履歴には記録していません。<br>ヒントを使った問題：${s.hintLv.filter((n) => n > 0).length}問</p>` : ''}
         <div class="big-score">${s.score}<small>点</small></div>
         <div class="pass-label">${pass ? '合格ライン到達！' : '合格ライン（70点）まであと' + (70 - s.score) + '点'}</div>
         <p>${s.correct} / ${s.list.length}問 正解</p>
@@ -507,7 +545,7 @@
         <h3>問題ごとの見直し</h3>
         ${s.list.map((q, i) => `
           <details class="review-item ${s.results[i] ? 'ok' : 'ng'}">
-            <summary><span class="mark">${s.results[i] ? '◯' : '✕'}</span>第${i + 1}問　${esc(q.q.split('\n')[0].slice(0, 40))}${q.q.length > 40 ? '…' : ''}</summary>
+            <summary><span class="mark">${s.results[i] ? '◯' : '✕'}</span>第${i + 1}問　${esc(q.q.split('\n')[0].slice(0, 40))}${q.q.length > 40 ? '…' : ''}${s.hint && s.hintLv[i] ? `<span class="tag hint-tag">ヒント${s.hintLv[i]}</span>` : ''}</summary>
             <div class="review-body">${questionHead(q)}${feedbackHtml(q, s.answers[i], s.results[i])}</div>
           </details>`).join('')}
       </div>
@@ -619,6 +657,7 @@
       case 'retry': startPractice(session.list, session.title, session.isReview); break;
       case 'quit': ask('練習を終了しますか？（ここまでの解答は記録されています）', '終了する').then((y) => { if (y) go(session.isReview ? 'home' : 'cats'); }); break;
       case 'startTest': startTest(); break;
+      case 'hint': saveTestAnswer(); session.hintLv[session.idx]++; render(); break;
       case 'jump': saveTestAnswer(); session.idx = Number(arg); render(); break;
       case 'prev': saveTestAnswer(); session.idx--; render(); break;
       case 'tnext': saveTestAnswer(); session.idx++; render(); break;
