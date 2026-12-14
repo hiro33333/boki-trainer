@@ -151,9 +151,30 @@
   function catSummary(g, cat) {
     const stats = data.stats;
     const qs = QUESTIONS.filter((q) => q.grade === g && q.cat === cat);
-    let mastered = 0, a = 0, c = 0;
-    qs.forEach((q) => { const s = stats[q.id]; if (s) { a += s.a; c += s.c; if (s.last) mastered++; } });
-    return { total: qs.length, mastered, rate: a ? Math.round((c / a) * 100) : null };
+    let mastered = 0, a = 0, c = 0, fresh = 0;
+    qs.forEach((q) => { const s = stats[q.id]; if (s) { a += s.a; c += s.c; if (s.last) mastered++; } else fresh++; });
+    return { total: qs.length, mastered, fresh, rate: a ? Math.round((c / a) * 100) : null };
+  }
+
+  // ---------- 出題の選び方（問題数・未回答を優先） ----------
+  const PR_KEY = 'boki.practiceOpts';
+  const prOpts = Object.assign({ n: 10, order: 'rand' }, local.get(PR_KEY, {}));
+  // order: 'rand' = ランダム / 'new' = まだ解いていない問題を先に（足りない分は解いた問題からランダム）
+  function pickQuestions(list, n, order) {
+    const out = order === 'new'
+      ? shuffle(list.filter((q) => !data.stats[q.id])).concat(shuffle(list.filter((q) => data.stats[q.id])))
+      : shuffle(list);
+    return n ? out.slice(0, n) : out;
+  }
+  const PR_COUNTS = [5, 10, 20, 0]; // 0 = 全問
+  function practiceOptsHtml() {
+    const seg = (name, items, cur) => `<div class="seg compact">${items.map(([v, label]) =>
+      `<label><input type="radio" name="${name}" value="${v}" ${String(cur) === String(v) ? 'checked' : ''}><span>${label}</span></label>`).join('')}</div>`;
+    return `<div class="card pr-opts">
+      <div class="pr-row"><span class="pr-label">問題数</span>${seg('pn', PR_COUNTS.map((n) => [n, n ? `${n}問` : '全問']), prOpts.n)}</div>
+      <div class="pr-row"><span class="pr-label">出題</span>${seg('po', [['rand', 'ランダム'], ['new', '未回答を優先']], prOpts.order)}</div>
+      <p class="muted small">「未回答を優先」は、まだ解いていない問題から先に出します（なくなったら解いた問題から）。</p>
+    </div>`;
   }
 
   // ---------- 採点 ----------
@@ -387,15 +408,16 @@
 
   // ---------- 画面: 分野一覧 ----------
   function viewCats() {
-    const g = state.grade;
+    const g = state.grade, gs = gradeSummary(g);
     return `
       <div class="page-head"><button class="back" data-act="nav" data-arg="home">← ホーム</button><h2>${g}級　分野別に学習</h2></div>
-      <div class="cat-actions"><button class="btn" data-act="practice" data-arg="all">全分野からランダムに練習</button></div>
+      ${practiceOptsHtml()}
+      <div class="cat-actions"><button class="btn" data-act="practice" data-arg="all">全分野から練習する</button> <span class="muted small">未回答 ${gs.total - gs.done}問</span></div>
       <div class="cat-list">
         ${catsOf(g).map((c) => {
           const s = catSummary(g, c.id);
           return `<div class="cat-card">
-            <div class="cat-top"><h3>${esc(c.name)}</h3><span class="muted">${s.mastered}/${s.total}問 正解${s.rate == null ? '' : `・正答率${s.rate}%`}</span></div>
+            <div class="cat-top"><h3>${esc(c.name)}</h3><span class="muted">${s.mastered}/${s.total}問 正解${s.rate == null ? '' : `・正答率${s.rate}%`}${s.fresh ? `・未回答${s.fresh}問` : ''}</span></div>
             <div class="progress thin"><div style="width:${s.total ? (s.mastered / s.total) * 100 : 0}%"></div></div>
             <div class="cat-btns"><button class="btn ghost small" data-act="points" data-arg="${c.id}">要点を見る</button><button class="btn small" data-act="practice" data-arg="${c.id}">練習する</button></div>
           </div>`;
@@ -413,9 +435,10 @@
   }
 
   // ---------- 練習（1問ずつ採点） ----------
-  function startPractice(list, title, isReview) {
+  function startPractice(list, title, isReview, pick) {
     if (!list.length) { ask('対象の問題がありません。', 'OK', null); return; }
-    session = { kind: 'practice', title, isReview, list: shuffle(list).map(makeQuestion), idx: 0, ans: null, answered: false, ok: false, correct: 0 };
+    const chosen = pick ? pickQuestions(list, pick.n, pick.order) : shuffle(list);
+    session = { kind: 'practice', title, isReview, list: chosen.map(makeQuestion), idx: 0, ans: null, answered: false, ok: false, correct: 0 };
     go('practice');
   }
 
@@ -880,12 +903,17 @@
           <label><input type="radio" name="t" value="2"><span>1問2分</span></label>
           <label><input type="radio" name="t" value="0"><span>なし</span></label>
         </div>
+        <h3>出題</h3>
+        <div class="seg" id="seg-o">
+          <label><input type="radio" name="o" value="rand" checked><span>ランダム</span></label>
+          <label><input type="radio" name="o" value="new"><span>未回答を優先</span></label>
+        </div>
         <h3>形式</h3>
         <div class="seg" id="seg-mode">
           <label><input type="radio" name="mode" value="exam" checked><span>本番形式</span></label>
           <label><input type="radio" name="mode" value="hint"><span>ヒントあり</span></label>
         </div>
-        <p class="muted">全分野からランダムに出題します。70%以上の正解で合格です。<br>「ヒントあり」は練習用で、成績・苦手リスト・テスト履歴には記録されません。</p>
+        <p class="muted">全分野から出題します（「未回答を優先」は、まだ解いていない問題から先に出します）。70%以上の正解で合格です。<br>「ヒントあり」は練習用で、成績・苦手リスト・テスト履歴には記録されません。</p>
         <div class="center"><button class="btn" data-act="startTest">テスト開始</button></div>
       </div>`;
   }
@@ -894,7 +922,8 @@
     const n = Number($app.querySelector('input[name="n"]:checked').value);
     const t = Number($app.querySelector('input[name="t"]:checked').value);
     const hint = $app.querySelector('input[name="mode"]:checked').value === 'hint';
-    const list = shuffle(QUESTIONS.filter((q) => q.grade === state.grade && q.type !== 'sheet')).slice(0, n).map(makeQuestion); // 数字は出題のたびに変わる
+    const order = $app.querySelector('input[name="o"]:checked').value;
+    const list = pickQuestions(QUESTIONS.filter((q) => q.grade === state.grade && q.type !== 'sheet'), n, order).map(makeQuestion); // 数字は出題のたびに変わる
     session = { kind: 'test', hint, hintLv: list.map(() => 0), hintClosed: list.map(() => []), list, idx: 0, answers: list.map(() => null), start: Date.now(), endAt: t ? Date.now() + t * 60000 * n : null };
     go('test');
   }
@@ -1094,7 +1123,7 @@
       case 'practice': {
         const g = state.grade;
         const list = QUESTIONS.filter((q) => q.grade === g && (arg === 'all' || q.cat === arg));
-        startPractice(list, arg === 'all' ? `${g}級 全分野` : catName(g, arg), false);
+        startPractice(list, arg === 'all' ? `${g}級 全分野` : catName(g, arg), false, prOpts);
         break;
       }
       case 'review': {
@@ -1143,6 +1172,10 @@
 
   // 選択肢のハイライト
   $app.addEventListener('change', (e) => {
+    if (e.target.name === 'pn' || e.target.name === 'po') {
+      if (e.target.name === 'pn') prOpts.n = Number(e.target.value); else prOpts.order = e.target.value;
+      local.set(PR_KEY, { n: prOpts.n, order: prOpts.order });
+    }
     if (e.target.name === 'opt') {
       $app.querySelectorAll('.option').forEach((o) => o.classList.toggle('selected', o.querySelector('input').checked));
     }
