@@ -746,11 +746,12 @@
   // ---------- 道具パネル（電卓・メモ） ----------
   // iPad・PC：画面右側に電卓、その下にメモ（それぞれ表示/非表示）
   // スマホ：右下の［メモ］［電卓］ボタンで開閉（CSSの @media と同じ条件）
+  //   総合問題（試算表・決算整理事項・勘定記入の資料がある問題）は［資料］ボタンも出し、上へ戻らずに資料を見られるようにする
   const toolsMq = window.matchMedia('(min-width: 641px) and (min-height: 560px)');
   const toolSide = () => toolsMq.matches;
   const toolOpen = {
     side: Object.assign({ calc: true, memo: false }, local.get('boki.toolsSide', {})),
-    phone: { calc: false, memo: false },
+    phone: { calc: false, memo: false, ref: false },
   };
   function toolsApply() {
     const t = document.getElementById('tools');
@@ -758,8 +759,9 @@
     const st = toolOpen[toolSide() ? 'side' : 'phone'];
     t.classList.toggle('calc-on', st.calc);
     t.classList.toggle('memo-on', st.memo);
+    t.classList.toggle('ref-on', !!st.ref);
     t.classList.toggle('any-on', st.calc || st.memo);
-    t.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-expanded', String(st[b.dataset.tool])));
+    t.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-expanded', String(!!st[b.dataset.tool])));
     memoFitHeight();
     memoShowMode();
   }
@@ -780,7 +782,7 @@
   function toolToggle(name) {
     const side = toolSide(), st = toolOpen[side ? 'side' : 'phone'];
     st[name] = !st[name];
-    if (!side && st[name]) st[name === 'calc' ? 'memo' : 'calc'] = false; // スマホは画面が狭いので1つずつ
+    if (!side && st[name]) Object.keys(st).forEach((k) => { if (k !== name) st[k] = false; }); // スマホは画面が狭いので1つずつ
     if (side) local.set('boki.toolsSide', toolOpen.side);
     toolsApply();
   }
@@ -1043,9 +1045,18 @@
   // 電卓とメモをまとめた道具パネル（位置はCSSで画面に合わせる）
   // 別の問題に移ったら、電卓とメモを空にする（同じ問題で解答・答え合わせをしたときはそのまま）
   let toolsQ = null;
+  // スマホの［資料］：問題文の下の資料（残高試算表・決算整理事項など）と同じものを前面に出す
+  const hasRef = (q) => q.type === 'sheet' && ((q.given || []).length > 0 || (q.notes || []).length > 0);
+  function refHtml(q) {
+    return `<section class="tool ref-tool" aria-label="資料">
+        <div class="tool-head" data-tool="ref" role="button" tabindex="0"><h4>問題の資料</h4><span class="tool-tg"></span></div>
+        <div class="tool-body ref-body">${sheetGivenHtml(q)}</div>
+      </section>`;
+  }
   function toolsHtml(q, locked, next) {
     if (q !== toolsQ) {
       toolsQ = q;
+      if (!hasRef(q)) toolOpen.phone.ref = false;
       Object.assign(calc, { expr: '', prev: '', done: false, err: false });
       calcTarget = null;
       memo.strokes = [];
@@ -1054,8 +1065,10 @@
     return `<div class="tools" id="tools">
         ${calcHtml(q, locked)}
         ${memoHtml()}
+        ${hasRef(q) ? refHtml(q) : ''}
         ${next || ''}
         <div class="fab-row">
+          ${hasRef(q) ? '<button type="button" class="fab" data-tool="ref" aria-label="資料">資料</button>' : ''}
           <button type="button" class="fab" data-tool="memo" aria-label="メモ">メモ</button>
           <button type="button" class="fab" data-tool="calc" aria-label="電卓">電卓</button>
         </div>

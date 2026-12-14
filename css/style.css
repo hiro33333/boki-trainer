@@ -333,7 +333,12 @@ table.sheet.result td.c-ng { background: #fff1ef; }
   display: none; width: 100%; max-width: 380px; background: #f7f5fc; border: 1px solid #d6c8f0; border-radius: 12px;
   box-shadow: 0 8px 28px rgba(15, 23, 35, .22); max-height: calc(100vh - 110px); overflow: auto;
 }
-.tools.calc-on .calc-tool, .tools.memo-on .memo-tool { display: block; }
+.tools.calc-on .calc-tool, .tools.memo-on .memo-tool, .tools.ref-on .ref-tool { display: block; }
+/* スマホの［資料］：画面の下半分ほどに収め、上に解答欄が見えるようにする（資料は中でスクロール） */
+.ref-tool { max-width: 480px; max-height: 58vh; background: #fff; }
+.ref-tool .tool-head { position: sticky; top: 0; z-index: 1; background: #fff; border-bottom: 1px solid #ece6f8; margin-bottom: 8px; }
+.ref-body { overflow-x: auto; }
+.ref-body .sheet-sec:last-child, .ref-body .sheet-notes:last-child { margin-bottom: 0; }
 .tool-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; cursor: pointer; -webkit-user-select: none; user-select: none; }
 .tool-head h4 { margin: 0; font-size: 14px; color: #5b3a99; }
 .tool-tg { margin-left: auto; font-size: 12px; color: #5b3a99; white-space: nowrap; }
@@ -353,6 +358,7 @@ main.inner:has(.tools) { padding-bottom: 90px; }
 .tools.kb .next-fab { display: none; }
 @media (max-width: 640px), (max-height: 559px) {
   .tools:has(.next-fab) .tool { max-height: calc(100vh - 170px); }
+  .tools:has(.next-fab) .ref-tool { max-height: min(58vh, calc(100vh - 170px)); }
   main.inner:has(.next-fab) { padding-bottom: 150px; }
   main.inner:has(.next-float) { padding-bottom: 80px; }
 }
@@ -426,6 +432,7 @@ main.inner:has(.tools) { padding-bottom: 90px; }
     max-height: calc(100vh - 88px); overflow-y: auto; overscroll-behavior: contain;
   }
   .fab-row, .next-fab, .next-float { display: none; }
+  .tools .ref-tool { display: none; } /* iPad・PC は資料が問題文の下で見えるので出さない */
   .tool { display: block; max-width: none; max-height: none; overflow: visible; box-shadow: 0 6px 24px rgba(15, 23, 35, .14); border-radius: 10px; }
   .tool-tg::after { content: "隠す ▶"; }
   .tools:not(.calc-on) .calc-tool, .tools:not(.memo-on) .memo-tool { align-self: flex-end; width: auto; }
