@@ -126,7 +126,21 @@ select.acc:hover, input.amt:hover { border-color: var(--line); }
 select.acc:focus, input.amt:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-l); }
 input.amt { text-align: right; font-variant-numeric: tabular-nums; }
 select:disabled, input:disabled { background: #fafbfc; color: var(--text); opacity: 1; }
-table.je + .btn, .je-wrap + .btn { margin-top: 8px; }
+
+/* 仕訳入力（借方ブロック｜貸方ブロック） */
+.jx { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+.je-side + .je-side { border-left: 2px solid #9fb3c8; }
+.je-head, .je-line { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+.je-head { font-size: 13px; font-weight: 600; text-align: center; padding: 6px 0; }
+.je-d .je-head { background: var(--primary-l); }
+.je-c .je-head { background: #fdeee9; }
+.je-line { border-top: 1px solid var(--line); padding: 4px; gap: 4px; }
+.je-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--line); padding: 6px 8px; flex-wrap: wrap; }
+.je-total { font-size: 13px; color: var(--muted); margin-left: auto; white-space: nowrap; }
+.je-total b { color: var(--text); font-variant-numeric: tabular-nums; font-size: 15px; margin-left: 4px; }
+.jx.unbalanced .je-total b { color: var(--ng); }
+.je-msg { color: var(--ng); font-size: 13px; margin: 6px 0 0; }
+.je-msg[hidden] { display: none; }
 
 /* 選択肢 */
 .options { display: flex; flex-direction: column; gap: 8px; }
@@ -205,15 +219,12 @@ table.simple .bar-cell .progress { margin: 0; }
   .test-bar { font-size: 13px; padding: 8px 12px; }
   .site-header .sub { display: none; }
 
-  /* 仕訳入力：1行を「借方科目・金額／貸方科目・金額」の2段に */
-  table.je-in, table.je-in tbody { display: block; min-width: 0; }
-  table.je-in thead { display: none; }
-  table.je-in tr { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 2px 8px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; background: #fff; }
-  table.je-in td { display: block; border: 0; padding: 0; }
-  table.je-in td::before { content: attr(data-l); display: block; font-size: 12px; color: var(--muted); }
-  table.je-in td:nth-child(3) { border-left: 0; border-top: 1px dashed var(--line); padding-top: 4px; margin-top: 4px; }
-  table.je-in td:nth-child(4) { border-top: 1px dashed var(--line); padding-top: 4px; margin-top: 4px; }
-  table.je-in select.acc, table.je-in input.amt { border-color: var(--line); }
+  /* 仕訳入力：借方・貸方のブロックを縦に並べる */
+  .jx { grid-template-columns: minmax(0, 1fr); gap: 12px; border: 0; border-radius: 0; overflow: visible; background: none; }
+  .je-side { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+  .je-side + .je-side { border-left: 1px solid var(--line); }
+  .jx.unbalanced .je-side { border-color: #f0b4ad; }
+  .je-line select.acc, .je-line input.amt { border-color: var(--line); }
 
   /* 解答表示の仕訳表 */
   table.je.result { min-width: 0; font-size: 13px; }

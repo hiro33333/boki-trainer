@@ -170,8 +170,8 @@
   function check(q, ans) {
     if (ans == null) return false;
     if (q.type === 'journal') {
-      const d = sumSide(ans.map((r) => [r.da, parseNum(r.dm)]));
-      const c = sumSide(ans.map((r) => [r.ca, parseNum(r.cm)]));
+      const d = sumSide(ans.d.map((l) => [l.a, parseNum(l.m)]));
+      const c = sumSide(ans.c.map((l) => [l.a, parseNum(l.m)]));
       return sameMap(d, sumSide(q.debit)) && sameMap(c, sumSide(q.credit));
     }
     if (q.type === 'choice') return ans === q.answer;
@@ -180,7 +180,7 @@
   }
   function isBlank(q, ans) {
     if (ans == null) return true;
-    if (q.type === 'journal') return !ans.some((r) => r.da || r.dm || r.ca || r.cm);
+    if (q.type === 'journal') return !ans.d.concat(ans.c).some((l) => l.a || l.m);
     if (q.type === 'number') return String(ans).trim() === '';
     return false;
   }
@@ -202,15 +202,28 @@
     const dis = locked ? 'disabled' : '';
     if (q.type === 'journal') {
       const opts = accountChoices(q);
-      const rows = ans && ans.length ? ans : Array.from({ length: 4 }, () => ({ da: '', dm: '', ca: '', cm: '' }));
-      const sel = (name, v) => `<select class="acc" data-f="${name}" ${dis}><option value="">（選択）</option>${opts.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
-      const amt = (name, v) => `<input class="amt" data-f="${name}" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(v || '')}" ${dis}>`;
+      // スマホは借方・貸方を縦に並べるので初期行数を減らす（足りなければ「＋」で追加）
+      const n = window.matchMedia('(max-width: 640px)').matches ? 2 : 4;
+      const a = ans || { d: [], c: [] };
+      const line = (l) => `<div class="je-line">
+          <select class="acc" aria-label="勘定科目" ${dis}><option value="">（選択）</option>${opts.map((o) => `<option ${o === l.a ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>
+          <input class="amt" aria-label="金額" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(l.m || '')}" ${dis}>
+        </div>`;
+      const side = (key, label) => {
+        const lines = a[key].slice();
+        while (lines.length < n) lines.push({ a: '', m: '' });
+        return `<div class="je-side je-${key}" data-side="${key}">
+            <div class="je-head"><span>${label}科目</span><span>金額</span></div>
+            <div class="je-lines">${lines.map(line).join('')}</div>
+            <div class="je-foot">
+              ${locked ? '<span></span>' : `<button class="btn small ghost" data-act="addrow" data-arg="${key}">＋ ${label}の行を追加</button>`}
+              <span class="je-total">合計 <b>0</b></span>
+            </div>
+          </div>`;
+      };
       return `
-        <div class="je-wrap"><table class="je je-in" id="je">
-          <thead><tr><th>借方科目</th><th>金額</th><th>貸方科目</th><th>金額</th></tr></thead>
-          <tbody>${rows.map((r) => `<tr><td data-l="借方科目">${sel('da', r.da)}</td><td data-l="金額">${amt('dm', r.dm)}</td><td data-l="貸方科目">${sel('ca', r.ca)}</td><td data-l="金額">${amt('cm', r.cm)}</td></tr>`).join('')}</tbody>
-        </table></div>
-        ${locked ? '' : '<button class="btn small ghost" data-act="addrow">＋ 行を追加</button>'}
+        <div class="jx" id="je">${side('d', '借方')}${side('c', '貸方')}</div>
+        <p class="je-msg" id="je-msg" hidden>借方と貸方の合計が一致していません。</p>
         <p class="hint">同じ勘定科目は1行にまとめても、分けて入力してもかまいません。</p>`;
     }
     if (q.type === 'choice') {
@@ -225,10 +238,9 @@
 
   function readAnswer(q) {
     if (q.type === 'journal') {
-      return [...$app.querySelectorAll('#je tbody tr')].map((tr) => {
-        const g = (f) => tr.querySelector(`[data-f="${f}"]`).value;
-        return { da: g('da'), dm: g('dm'), ca: g('ca'), cm: g('cm') };
-      });
+      const side = (k) => [...$app.querySelectorAll(`#je [data-side="${k}"] .je-line`)]
+        .map((el) => ({ a: el.querySelector('select').value, m: el.querySelector('input').value }));
+      return { d: side('d'), c: side('c') };
     }
     if (q.type === 'choice') {
       const r = $app.querySelector('input[name="opt"]:checked');
@@ -257,8 +269,8 @@
   function userAnswerHtml(q, ans) {
     if (isBlank(q, ans)) return '<p class="muted">（未解答）</p>';
     if (q.type === 'journal') {
-      const d = ans.filter((r) => r.da || r.dm).map((r) => [r.da || '—', parseNum(r.dm) || 0]);
-      const c = ans.filter((r) => r.ca || r.cm).map((r) => [r.ca || '—', parseNum(r.cm) || 0]);
+      const pick = (lines) => lines.filter((l) => l.a || l.m).map((l) => [l.a || '—', parseNum(l.m) || 0]);
+      const d = pick(ans.d), c = pick(ans.c);
       return entryTable(d, c);
     }
     if (q.type === 'choice') return `<p class="ans-text">${'アイウエオ'[ans]}．${esc(q.options[ans])}</p>`;
@@ -554,7 +566,24 @@
     $app.innerHTML = (views[state.view] || viewHome)();
     if (state.view === 'test' && session && session.endAt && !timerId) timerId = setInterval(tickTimer, 500);
     if (state.view === 'test') tickTimer();
+    updateTotals();
   }
+
+  // 仕訳入力の借方・貸方の合計（正誤は出さず、貸借のずれだけ知らせる）
+  function updateTotals() {
+    const je = $app.querySelector('#je');
+    if (!je) return;
+    const sums = {};
+    je.querySelectorAll('.je-side').forEach((side) => {
+      const sum = [...side.querySelectorAll('input.amt')].reduce((t, i) => t + (parseNum(i.value) || 0), 0);
+      sums[side.dataset.side] = sum;
+      side.querySelector('.je-total b').textContent = fmt(sum);
+    });
+    const off = sums.d > 0 && sums.c > 0 && sums.d !== sums.c;
+    je.classList.toggle('unbalanced', off);
+    $app.querySelector('#je-msg').hidden = !off;
+  }
+  $app.addEventListener('input', (e) => { if (e.target.closest('#je')) updateTotals(); });
 
   // ---------- イベント ----------
   $app.addEventListener('click', (e) => {
@@ -576,11 +605,12 @@
         break;
       }
       case 'addrow': {
-        const tb = $app.querySelector('#je tbody');
-        const tr = tb.rows[0].cloneNode(true);
-        tr.querySelectorAll('select').forEach((s) => { s.value = ''; });
-        tr.querySelectorAll('input').forEach((i) => { i.value = ''; });
-        tb.appendChild(tr);
+        const box = $app.querySelector(`#je [data-side="${arg}"] .je-lines`);
+        const row = box.querySelector('.je-line').cloneNode(true);
+        row.querySelector('select').value = '';
+        row.querySelector('input').value = '';
+        box.appendChild(row);
+        row.querySelector('select').focus();
         break;
       }
       case 'submit': submitPractice(false); break;
