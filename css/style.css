@@ -69,6 +69,11 @@ main.inner { padding-top: 20px; }
 .progress.gauge > div { border-radius: 0; flex: none; }
 .progress.gauge > div.ng { background: var(--ng); }
 .ng-t { color: #d6338a; }
+.ok-t { color: #1e7a3c; }
+.weak-note { font-size: 13px; color: var(--muted); margin: -4px 0 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+.weak-note i { font-style: normal; font-weight: 700; margin-right: 2px; }
+.weak-note i.m-ok { color: #1e7a3c; }
+.weak-note i.m-ng { color: #d6338a; }
 .gauge-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 12px; color: var(--muted); margin: 6px 0 12px; }
 .gauge-legend span { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-left: 8px; }
 .gauge-legend span:first-child { margin-left: 0; }

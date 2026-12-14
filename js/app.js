@@ -3,7 +3,7 @@
 
   // ---------- 保存 ----------
   // 端末内（localStorage）に保存し、claude.ai 上ではアカウントの db にも同期する。
-  // 苦手リストは「直近の解答が不正解」の問題として stats から求める。
+  // 苦手リストは「直近の解答が不正解」か「直近5回の解答のうち4割以上が不正解」の問題として stats から求める。
   const KEYS = { stats: 'boki.stats', history: 'boki.history', grade: 'boki.grade', resetAt: 'boki.resetAt' };
   const local = {
     get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
@@ -232,21 +232,30 @@
   }
 
   // ---------- 成績データ ----------
+  // 問題ごとの記録：a＝解答回数、c＝正解回数（間違えた回数は a−c）、last＝直近の正誤、h＝直近の正誤の並び（'1'正解／'0'間違い、古い→新しい）
+  const RECENT = 5;        // 苦手の判定に使う直近の解答数
+  const WEAK_RATE = 0.4;   // 直近の解答のうち、この割合以上を間違えていれば苦手
+  const recentOf = (st) => (st ? (st.h || (st.last ? '1' : '0')) : ''); // h のない古い記録は直近1回だけで判断
+  const missCount = (st) => recentOf(st).split('').filter((x) => x === '0').length;
+  const missRate = (st) => { const h = recentOf(st); return h ? missCount(st) / h.length : 0; };
+  const isWeak = (st) => !!st && (st.last === false || missRate(st) >= WEAK_RATE);
   function recordResult(q, ok) {
-    const prev = data.stats[q.id] || { a: 0, c: 0 };
+    const old = data.stats[q.id], prev = old || { a: 0, c: 0 };
     data.stats = Object.assign({}, data.stats, {
-      [q.id]: { a: prev.a + 1, c: prev.c + (ok ? 1 : 0), last: ok, t: Math.max(Date.now(), (prev.t || 0) + 1) },
+      [q.id]: { a: prev.a + 1, c: prev.c + (ok ? 1 : 0), last: ok, h: (recentOf(old) + (ok ? '1' : '0')).slice(-RECENT),
+        t: Math.max(Date.now(), (prev.t || 0) + 1) },
     });
     saveLocal();
     pushRemote();
   }
   const wrongList = (g) => QUESTIONS.filter((q) => q.grade === g && data.stats[q.id] && data.stats[q.id].last === false);
+  const weakList = (g) => QUESTIONS.filter((q) => q.grade === g && isWeak(data.stats[q.id]));
   function gradeSummary(g) {
     const stats = data.stats;
     const qs = QUESTIONS.filter((q) => q.grade === g);
     let a = 0, c = 0, done = 0, mastered = 0;
     qs.forEach((q) => { const s = stats[q.id]; if (s) { a += s.a; c += s.c; done++; if (s.last) mastered++; } });
-    return { total: qs.length, done, mastered, rate: a ? Math.round((c / a) * 100) : null, wrong: wrongList(g).length };
+    return { total: qs.length, done, mastered, rate: a ? Math.round((c / a) * 100) : null, wrong: wrongList(g).length, weak: weakList(g).length };
   }
   function catSummary(g, cat) {
     const stats = data.stats;
@@ -265,11 +274,17 @@
   // ---------- 出題の選び方（問題数・未回答を優先） ----------
   const PR_KEY = 'boki.practiceOpts';
   const prOpts = Object.assign({ n: 10, order: 'rand' }, local.get(PR_KEY, {}));
-  // order: 'rand' = ランダム / 'new' = まだ解いていない問題を先に（足りない分は解いた問題からランダム）
+  // order: 'rand' = ランダム / 'new' = まだ解いていない問題を先に / 'weak' = 未回答と苦手（間違えた問題）を先に
+  //        'worst' = 間違いの割合が多い順（苦手を復習）。足りない分は残りの問題からランダム
   function pickQuestions(list, n, order) {
-    const out = order === 'new'
-      ? shuffle(list.filter((q) => !data.stats[q.id])).concat(shuffle(list.filter((q) => data.stats[q.id])))
-      : shuffle(list);
+    const first = (f) => shuffle(list.filter(f)).concat(shuffle(list.filter((q) => !f(q))));
+    let out;
+    if (order === 'new') out = first((q) => !data.stats[q.id]);
+    else if (order === 'weak') out = first((q) => !data.stats[q.id] || isWeak(data.stats[q.id]));
+    else if (order === 'worst') {
+      const st = (q) => data.stats[q.id];
+      out = shuffle(list).sort((x, y) => (missRate(st(y)) - missRate(st(x))) || ((st(y).a - st(y).c) - (st(x).a - st(x).c)));
+    } else out = shuffle(list);
     return n ? out.slice(0, n) : out;
   }
   const PR_COUNTS = [5, 10, 20, 0]; // 0 = 全問
@@ -278,8 +293,8 @@
       `<label><input type="radio" name="${name}" value="${v}" ${String(cur) === String(v) ? 'checked' : ''}><span>${label}</span></label>`).join('')}</div>`;
     return `<div class="card pr-opts">
       <div class="pr-row"><span class="pr-label">問題数</span>${seg('pn', PR_COUNTS.map((n) => [n, n ? `${n}問` : '全問']), prOpts.n)}</div>
-      <div class="pr-row"><span class="pr-label">出題</span>${seg('po', [['rand', 'ランダム'], ['new', '未回答を優先']], prOpts.order)}</div>
-      <p class="muted small">「未回答を優先」は、まだ解いていない問題から先に出します（なくなったら解いた問題から）。</p>
+      <div class="pr-row"><span class="pr-label">出題</span>${seg('po', [['rand', 'ランダム'], ['new', '未回答を優先'], ['weak', '未回答・間違いを優先']], prOpts.order)}</div>
+      <p class="muted small">「未回答を優先」は、まだ解いていない問題から先に出します。「未回答・間違いを優先」は、まだ解いていない問題と、間違えた問題（苦手を復習の対象）を先に出します。足りない分はほかの問題から出します。</p>
     </div>`;
   }
 
@@ -504,8 +519,8 @@
         <button class="menu-card" data-act="nav" data-arg="testSetup">
           <span class="mc-icon">📝</span><span class="mc-title">模擬テスト</span><span class="mc-desc">全分野からランダムに出題。時間を計って解き、最後にまとめて採点します。</span>
         </button>
-        <button class="menu-card" data-act="review" ${s.wrong ? '' : 'disabled'}>
-          <span class="mc-icon">🔁</span><span class="mc-title">苦手を復習 <span class="badge">${s.wrong}</span></span><span class="mc-desc">${s.wrong ? '間違えた問題をもう一度解きます。正解すると一覧から外れます。' : '間違えた問題はまだありません。'}</span>
+        <button class="menu-card" data-act="review" ${s.weak ? '' : 'disabled'}>
+          <span class="mc-icon">🔁</span><span class="mc-title">苦手を復習 <span class="badge">${s.weak}</span></span><span class="mc-desc">${s.weak ? `前回間違えた問題と、直近${RECENT}回の解答で${Math.round(WEAK_RATE * 100)}%以上間違えている問題を、間違いの多い順に解きます。正解を重ねて間違いの割合が下がると一覧から外れます。` : '間違えた問題はまだありません。'}</span>
         </button>
         <button class="menu-card" data-act="nav" data-arg="history">
           <span class="mc-icon">📊</span><span class="mc-title">成績</span><span class="mc-desc">分野ごとの正答率と模擬テストの履歴を確認します。</span>
@@ -568,6 +583,7 @@
       <div class="progress thin"><div style="width:${(s.idx / s.list.length) * 100}%"></div></div>
       <div class="card question">
         ${questionHead(q, `${s.idx + 1} / ${s.list.length}`)}
+        ${s.isReview ? weakNoteHtml(q, s.answered) : ''}
         ${detailHtml(q, s.detailOpen)}
         <div class="answer-area">${inputHtml(q, s.ans, s.answered)}</div>
         ${q.type !== 'choice' ? toolsHtml(q, s.answered) : ''}
@@ -578,6 +594,16 @@
             : `<button class="btn ghost" data-act="skip">わからない</button><button class="btn" data-act="submit" id="primary">解答する</button>`}
         </div>
       </div>`;
+  }
+
+  // 苦手を復習：この問題のこれまでの記録と、解答後に一覧に残るかどうか
+  function weakNoteHtml(q, answered) {
+    const st = data.stats[q.id];
+    if (!st) return '';
+    const h = recentOf(st), marks = h.split('').map((x) => `<i class="${x === '1' ? 'm-ok' : 'm-ng'}">${x === '1' ? '○' : '×'}</i>`).join('');
+    const base = `これまで${st.a}回中${st.a - st.c}回間違い・直近${h.length}回：${marks}`;
+    const after = answered ? (isWeak(st) ? '<b class="ng-t">→ 苦手リストに残ります</b>' : '<b class="ok-t">→ 苦手リストから外れました</b>') : '';
+    return `<p class="weak-note">${base} ${after}</p>`;
   }
 
   function submitPractice(skip) {
@@ -1027,13 +1053,14 @@
         <div class="seg" id="seg-o">
           <label><input type="radio" name="o" value="rand" checked><span>ランダム</span></label>
           <label><input type="radio" name="o" value="new"><span>未回答を優先</span></label>
+          <label><input type="radio" name="o" value="weak"><span>未回答・間違いを優先</span></label>
         </div>
         <h3>形式</h3>
         <div class="seg" id="seg-mode">
           <label><input type="radio" name="mode" value="exam" checked><span>本番形式</span></label>
           <label><input type="radio" name="mode" value="hint"><span>ヒントあり</span></label>
         </div>
-        <p class="muted">全分野から出題します（「未回答を優先」は、まだ解いていない問題から先に出します）。70%以上の正解で合格です。<br>「ヒントあり」は練習用で、成績・苦手リスト・テスト履歴には記録されません。</p>
+        <p class="muted">全分野から出題します（「〜を優先」を選ぶと、まだ解いていない問題や間違えた問題から先に出します）。70%以上の正解で合格です。<br>「ヒントあり」は練習用で、成績・苦手リスト・テスト履歴には記録されません。</p>
         <div class="center"><button class="btn" data-act="startTest">テスト開始</button></div>
       </div>`;
   }
@@ -1269,7 +1296,7 @@
         break;
       }
       case 'review': {
-        startPractice(wrongList(state.grade), `${state.grade}級 苦手復習`, true);
+        startPractice(weakList(state.grade), `${state.grade}級 苦手復習`, true, { n: 0, order: 'worst' });
         break;
       }
       case 'addrow': {
