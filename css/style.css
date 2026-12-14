@@ -253,6 +253,42 @@ table.simple .bar-cell .progress { margin: 0; }
 .modal-box p { margin: 0; }
 .modal-box .btn-row { margin-top: 18px; }
 
+/* 電卓（計算問題）：スマホは解答欄の下のプルダウン */
+.calc-box { background: #f7f5fc; border: 1px solid #d6c8f0; border-radius: 8px; margin: 14px 0 4px; }
+.calc-box summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; cursor: pointer; list-style: none; }
+.calc-box summary::-webkit-details-marker { display: none; }
+.calc-box summary::after { content: "▼"; font-size: 12px; color: #5b3a99; }
+.calc-box[open] summary::after { content: "▲"; }
+.calc-box h4 { margin: 0; font-size: 14px; color: #5b3a99; }
+.calc-body { padding: 0 12px 12px; max-width: 360px; }
+.calc-disp { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; text-align: right; margin-bottom: 8px; }
+.calc-expr { font-size: 13px; color: var(--muted); min-height: 1.5em; overflow-wrap: anywhere; }
+.calc-val { font-size: 26px; font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.calc-val.err { font-size: 15px; color: var(--ng); }
+.calc-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.calc-keys button {
+  font-family: inherit; font-size: 19px; padding: 11px 0; border: 1px solid var(--line); border-radius: 6px;
+  background: #fff; color: var(--text); cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none;
+}
+.calc-keys button:active { background: var(--primary-l); }
+.calc-keys .fn { background: #f0f2f5; font-size: 17px; }
+.calc-keys .op { background: #ece6f8; color: #5b3a99; font-weight: 700; }
+.calc-keys .eq { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 700; }
+.calc-keys .eq:active { background: var(--primary-d); }
+.calc-put { width: 100%; margin-top: 8px; }
+.num-input input.flash { animation: flash 0.8s; }
+@keyframes flash { from { background: #e4dbf7; } to { background: #fff; } }
+
+/* iPad・PC：画面右側に固定表示（表示/非表示を切り替え） */
+@media (min-width: 641px) and (min-height: 560px) {
+  .calc-box { position: fixed; right: 16px; top: 72px; width: 272px; margin: 0; z-index: 20; box-shadow: 0 6px 24px rgba(15, 23, 35, .14); max-height: calc(100vh - 88px); overflow: auto; }
+  .calc-box[open] summary::after { content: "隠す ▶"; font-size: 12px; }
+  .calc-box:not([open]) { width: auto; }
+  .calc-box:not([open]) summary::after { content: "◀ 表示"; }
+  .calc-box:not([open]) summary { padding: 10px 14px; }
+  main.inner:has(.calc-box[open]) { margin-right: max(304px, calc((100% - 860px) / 2)); }
+}
+
 @media (max-width: 640px) {
   .menu, .cat-list { grid-template-columns: 1fr; }
   .stat-v { font-size: 22px; }

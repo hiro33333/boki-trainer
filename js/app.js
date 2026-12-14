@@ -382,6 +382,7 @@
         ${questionHead(q, `${s.idx + 1} / ${s.list.length}`)}
         ${detailHtml(q, s.detailOpen)}
         <div class="answer-area">${inputHtml(q, s.ans, s.answered)}</div>
+        ${q.type === 'number' ? calcHtml(s.answered) : ''}
         ${s.answered ? feedbackHtml(q, s.ans, s.ok) : ''}
         <div class="btn-row">
           ${s.answered
@@ -497,6 +498,122 @@
       </div>`;
   }
 
+  // ---------- 電卓（計算問題） ----------
+  // 広い画面では右側に固定表示、スマホでは解答欄の下のプルダウン（CSSの @media と同じ条件）
+  const CALC_SIDE_MQ = '(min-width: 641px) and (min-height: 560px)';
+  const calcSide = () => window.matchMedia(CALC_SIDE_MQ).matches;
+  const calcOpen = Object.assign({ side: true, inline: false }, local.get('boki.calcOpen', {}));
+  // 画面の向きや幅が変わって表示位置が切り替わったら、その位置での開閉状態に合わせる
+  const calcMq = window.matchMedia(CALC_SIDE_MQ);
+  const calcSync = () => { const b = document.getElementById('calc'); if (b) b.open = calcSide() ? calcOpen.side : calcOpen.inline; };
+  if (calcMq.addEventListener) calcMq.addEventListener('change', calcSync); else if (calcMq.addListener) calcMq.addListener(calcSync);
+  const calc = { expr: '', prev: '', done: false, err: false };
+  const CALC_OPS = '+−×÷';
+
+  // 式を計算する（×÷を先に計算）。式が空なら null、0で割ったら NaN
+  function calcEval(expr) {
+    const s = expr.replace(/[+−×÷]$/, '');
+    if (!s || s === '−') return null;
+    const parts = s.split(/([+−×÷])/);
+    const val = (t) => { const p = t.endsWith('%'); const n = Number((p ? t.slice(0, -1) : t) || 0); return p ? n / 100 : n; };
+    const terms = [val(parts[0])], ops = [];
+    for (let i = 1; i < parts.length; i += 2) {
+      const op = parts[i], n = val(parts[i + 1]);
+      if (op === '×') terms.push(terms.pop() * n);
+      else if (op === '÷') { if (n === 0) return NaN; terms.push(terms.pop() / n); }
+      else { ops.push(op); terms.push(n); }
+    }
+    let r = terms[0];
+    ops.forEach((op, i) => { r = op === '+' ? r + terms[i + 1] : r - terms[i + 1]; });
+    return Number(r.toFixed(8)); // 0.1+0.2 のような誤差をならす
+  }
+  const calcFmt = (n) => n.toLocaleString('ja-JP', { maximumFractionDigits: 8 });
+  const calcExprFmt = (e) => e.replace(/(\d+)(\.\d*)?/g, (m, i, d) => Number(i).toLocaleString('ja-JP') + (d || ''));
+  const calcToExpr = (n) => (n < 0 ? '−' : '') + String(Math.abs(n));
+
+  function calcKey(k) {
+    if (k === 'put') { calcPut(); return; }
+    if (k === 'c') { Object.assign(calc, { expr: '', prev: '', done: false, err: false }); calcShow(); return; }
+    if (calc.done && k === '=') { calcShow(); return; }
+    if (calc.done) {
+      // 計算後：数字なら新しい計算、演算子なら答えの続きから
+      const keep = CALC_OPS.includes(k) || k === '%';
+      Object.assign(calc, { expr: keep && !calc.err ? calc.expr : '', prev: '', done: false, err: false });
+      if (k === 'bs') { calcShow(); return; }
+    }
+    let e = calc.expr;
+    const cur = (e.match(/[\d.]*%?$/) || [''])[0];
+    const last = e.slice(-1);
+    if (/^\d$/.test(k) || k === '00') {
+      if (cur.endsWith('%') || cur.replace('.', '').length >= 12) return calcShow();
+      if (cur === '0') e = e.slice(0, -1) + (k === '00' ? '0' : k);
+      else e += (k === '00' && cur === '') ? '0' : k;
+    } else if (k === '.') {
+      if (cur.includes('.') || cur.endsWith('%')) return calcShow();
+      e += cur === '' ? '0.' : '.';
+    } else if (CALC_OPS.includes(k)) {
+      if (e === '' || e === '−') e = k === '−' ? '−' : '';
+      else if (CALC_OPS.includes(last)) e = e.slice(0, -1) + k;
+      else e += k;
+    } else if (k === '%') {
+      if (/\d/.test(last)) e += '%';
+    } else if (k === 'bs') {
+      e = e.slice(0, -1);
+    } else if (k === '=') {
+      const r = calcEval(e);
+      if (r == null) return calcShow();
+      calc.prev = calcExprFmt(e) + ' =';
+      calc.done = true;
+      calc.err = isNaN(r);
+      e = calc.err ? '' : calcToExpr(r);
+    }
+    calc.expr = e;
+    calcShow();
+  }
+
+  function calcShow() {
+    const ex = document.getElementById('calc-expr'), v = document.getElementById('calc-val');
+    if (!ex || !v) return;
+    if (calc.done) {
+      ex.textContent = calc.prev;
+      v.textContent = calc.err ? 'エラー（0では割れません）' : calcFmt(calcEval(calc.expr));
+    } else {
+      ex.textContent = calcExprFmt(calc.expr);
+      const cur = (calc.expr.match(/[\d.]*%?$/) || [''])[0];
+      v.textContent = cur ? calcExprFmt(cur) : (calc.expr === '−' ? '−' : '0');
+    }
+    v.classList.toggle('err', calc.err);
+  }
+
+  // 計算結果（計算途中ならそこまでの値）を解答欄に入れる
+  function calcPut() {
+    const el = $app.querySelector('#num');
+    const r = calcEval(calc.expr);
+    if (!el || el.disabled || r == null || isNaN(r)) return;
+    el.value = calcFmt(r);
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+  }
+
+  function calcHtml(locked) {
+    const open = calcSide() ? calcOpen.side : calcOpen.inline;
+    const keys = [['C', 'c', 'fn'], ['⌫', 'bs', 'fn'], ['%', '%', 'fn'], ['÷', '÷', 'op'],
+      '7', '8', '9', ['×', '×', 'op'], '4', '5', '6', ['−', '−', 'op'],
+      '1', '2', '3', ['+', '+', 'op'], '0', '00', '.', ['=', '=', 'eq']];
+    return `<details class="calc-box" id="calc" ${open ? 'open' : ''}>
+        <summary><h4>電卓</h4></summary>
+        <div class="calc-body">
+          <div class="calc-disp"><div class="calc-expr" id="calc-expr"></div><div class="calc-val" id="calc-val">0</div></div>
+          <div class="calc-keys">${keys.map((k) => {
+            const [label, key, cls] = Array.isArray(k) ? k : [k, k, ''];
+            return `<button type="button" class="${cls}" data-calc="${key}" aria-label="${key === 'bs' ? '1文字消す' : key === 'c' ? 'クリア' : label}">${label}</button>`;
+          }).join('')}</div>
+          ${locked ? '' : '<button type="button" class="btn small ghost calc-put" data-calc="put">計算結果を解答欄に入れる</button>'}
+        </div>
+      </details>`;
+  }
+
   // ---------- 模擬テスト ----------
   function viewTestSetup() {
     const g = state.grade;
@@ -552,6 +669,7 @@
         ${questionHead(q, `第${s.idx + 1}問`)}
         ${s.hint ? hintHtml(q, s.hintLv[s.idx], s.hintClosed[s.idx]) : ''}
         <div class="answer-area">${inputHtml(q, s.answers[s.idx], false)}</div>
+        ${q.type === 'number' ? calcHtml(false) : ''}
         <div class="btn-row">
           <button class="btn ghost" data-act="prev" ${s.idx === 0 ? 'disabled' : ''}>← 前へ</button>
           ${s.idx + 1 < s.list.length ? '<button class="btn ghost" data-act="tnext">次へ →</button>' : ''}
@@ -672,6 +790,7 @@
     if (state.view === 'test' && session && session.endAt && !timerId) timerId = setInterval(tickTimer, 500);
     if (state.view === 'test') tickTimer();
     updateTotals();
+    calcShow();
   }
 
   // 仕訳入力の借方・貸方の合計（正誤は出さず、貸借のずれだけ知らせる）
@@ -693,6 +812,7 @@
   // ヒントをたたんだ・ひらいた状態を覚えておく（問題を移動して戻っても保つ）
   $app.addEventListener('toggle', (e) => {
     const d = e.target;
+    if (d.id === 'calc') { calcOpen[calcSide() ? 'side' : 'inline'] = d.open; local.set('boki.calcOpen', calcOpen); return; }
     if (d.classList && d.classList.contains('detail-box') && session) { session.detailOpen = d.open; return; }
     if (!d.classList || !d.classList.contains('hint-box') || !session || !session.hintClosed) return;
     const i = Number(d.dataset.hint);
@@ -703,6 +823,8 @@
 
   // ---------- イベント ----------
   $app.addEventListener('click', (e) => {
+    const ck = e.target.closest('[data-calc]');
+    if (ck) { calcKey(ck.dataset.calc); return; }
     const el = e.target.closest('[data-act]');
     if (!el || el.disabled) return;
     const act = el.dataset.act, arg = el.dataset.arg;
@@ -782,6 +904,20 @@
     if (e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON') return;
     const btn = document.getElementById('primary');
     if (btn) { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); btn.click(); }
+  });
+
+  // 電卓をキーボードでも操作（入力欄にいるときは入力欄を優先）
+  document.addEventListener('keydown', (e) => {
+    const box = document.getElementById('calc');
+    if (!box || !box.open || document.getElementById('modal') || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const t = e.target, inCalc = box.contains(t);
+    if (!inCalc && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+    const map = { '+': '+', '-': '−', '*': '×', '/': '÷', '%': '%', '.': '.', '=': '=', Backspace: 'bs', Delete: 'c', Escape: 'c' };
+    let k = /^[0-9]$/.test(e.key) ? e.key : map[e.key];
+    if (e.key === 'Enter') { if (!inCalc) return; k = '='; }
+    if (!k) return;
+    e.preventDefault();
+    calcKey(k);
   });
 
   window.addEventListener('beforeunload', (e) => {
