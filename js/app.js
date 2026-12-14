@@ -575,7 +575,22 @@
     t.classList.toggle('memo-on', st.memo);
     t.classList.toggle('any-on', st.calc || st.memo);
     t.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-expanded', String(st[b.dataset.tool])));
+    memoFitHeight();
     memoShowMode();
+  }
+  // iPad 縦・PC：メモの高さを電卓と同じにする（電卓を隠していても同じ高さのまま）。
+  // 電卓とメモが画面に入りきらないときは、電卓の下の残りの高さにする（最低 200px）。
+  // 実際に使うかどうかは CSS の @media で決まる（--memo-h を使う画面だけ効く）
+  function memoFitHeight() {
+    const t = document.getElementById('tools');
+    if (!t || !toolSide() || !t.classList.contains('memo-on')) return;
+    const calc = t.querySelector('.calc-tool');
+    const shown = t.classList.contains('calc-on');
+    if (!shown) t.classList.add('calc-on'); // 隠しているときも一瞬だけ開いた状態にして高さを測る（画面には出ない）
+    const calcH = calc.offsetHeight;
+    if (!shown) t.classList.remove('calc-on');
+    const maxH = parseFloat(getComputedStyle(t).maxHeight) || window.innerHeight - 88;
+    t.style.setProperty('--memo-h', Math.max(200, Math.min(calcH, maxH - calcH - 10)) + 'px');
   }
   function toolToggle(name) {
     const side = toolSide(), st = toolOpen[side ? 'side' : 'phone'];
@@ -584,7 +599,7 @@
     if (side) local.set('boki.toolsSide', toolOpen.side);
     toolsApply();
   }
-  window.addEventListener('resize', () => memoDraw());
+  window.addEventListener('resize', () => { memoFitHeight(); memoDraw(); });
   // スマホでメモにキーボード入力するとき：キーボードで画面の下が隠れるので、
   // 見えている範囲（visualViewport）にメモを収めて［全部消す］まで見えるようにする
   const vv = window.visualViewport;
@@ -807,8 +822,10 @@
             const [label, key, cls] = Array.isArray(k) ? k : [k, k, ''];
             return `<button type="button" class="${cls}" data-calc="${key}" aria-label="${key === 'bs' ? '1文字消す' : key === 'c' ? 'クリア' : label}">${label}</button>`;
           }).join('')}</div>
-          ${locked ? '' : `<button type="button" class="btn small ghost calc-put" data-calc="put">${je ? '計算結果を金額欄に入れる' : '計算結果を解答欄に入れる'}</button>
-          ${je ? '<p class="calc-note" id="calc-note">最後にタップした金額欄に入ります。</p>' : ''}`}
+          ${locked ? '<button type="button" class="btn small ghost calc-put void" tabindex="-1" aria-hidden="true" disabled>計算結果を入れる</button>'
+            : `<button type="button" class="btn small ghost calc-put" data-calc="put">${je ? '計算結果を金額欄に入れる' : '計算結果を解答欄に入れる'}</button>`}
+          ${je && !locked ? '<p class="calc-note" id="calc-note">最後にタップした金額欄に入ります。</p>' : '<p class="calc-note void" aria-hidden="true">最後にタップした金額欄に入ります。</p>'}
+          <!-- .void：iPad 縦・PC では見えない形で場所だけ取り、問題の種類や解答後でも電卓の高さを変えない（ほかの画面では出さない） -->
         </div>
       </section>`;
   }

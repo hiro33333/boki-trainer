@@ -329,6 +329,7 @@ main.inner:has(.tools) { padding-bottom: 90px; }
 .calc-put { width: 100%; margin-top: 8px; }
 .num-input input.flash, input.amt.flash { animation: flash 0.8s; }
 .calc-note { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+.calc-tool .void { display: none; }
 @keyframes flash { from { background: #e4dbf7; } to { background: #fff; } }
 
 /* メモ */
@@ -404,11 +405,37 @@ main.inner:has(.tools) { padding-bottom: 90px; }
   .tools.memo-on .memo-tool { min-height: 200px; }
   .memo-canvas, .memo-text { min-height: 110px; }
 }
-/* iPad 縦など縦長の画面：電卓とメモを両方出すときは、メモを電卓と同じ高さにそろえる
-   （grid の行を 1fr にすると、2つの行が高い方＝電卓の高さにそろう） */
-@media (min-width: 641px) and (min-height: 560px) and (orientation: portrait) {
-  .tools.calc-on.memo-on { display: grid; grid-auto-rows: 1fr; height: auto; }
-  .tools.calc-on.memo-on .memo-tool { min-height: 0; }
+/* PC（マウス操作）：電卓を 120% の大きさにする（iPad は上で画面幅に合わせて広げている） */
+@media (min-width: 641px) and (min-height: 560px) and (pointer: fine) {
+  :root { --tw: 326px; }
+  .calc-keys button { padding: 8px 0; font-size: 22px; }
+  .calc-keys { gap: 7px; }
+  .calc-disp { padding: 5px 12px; margin-bottom: 7px; border-radius: 7px; }
+  .calc-expr { font-size: 15px; }
+  .calc-val { font-size: 29px; }
+  .calc-val.err { font-size: 18px; }
+  .calc-put { margin-top: 10px; padding-top: 7px; padding-bottom: 7px; font-size: 16px; }
+  .calc-note { font-size: 14px; }
+}
+/* PC の高さが低い画面（ノートPCなど）：詰めた電卓を 120% にする */
+@media (min-width: 641px) and (min-height: 560px) and (max-height: 820px) and (pointer: fine) {
+  .calc-keys button { padding: 6px 0; }
+  .calc-disp { padding: 2px 12px; }
+  .calc-expr { font-size: 14px; }
+  .calc-val { font-size: 26px; }
+  .calc-put { margin-top: 7px; }
+}
+/* iPad 縦など縦長の画面と PC：メモを電卓と同じ高さにする（電卓を隠していても変えない）
+   高さ --memo-h は JS（memoFitHeight）が電卓の高さを測って入れる */
+@media (min-width: 641px) and (min-height: 560px) and (orientation: portrait), (min-width: 641px) and (min-height: 560px) and (pointer: fine) {
+  .tools.memo-on { height: auto; }
+  .tools.memo-on .memo-tool { flex: 0 0 auto; height: var(--memo-h, 360px); min-height: 0; }
+  /* 問題の種類や解答後でも電卓の高さを一定にする（見えない「場所取り」を置く） */
+  .calc-tool .void { display: block; visibility: hidden; }
+}
+/* 高さの低い PC では、注意書きの行はもともと出さないので場所取りもしない */
+@media (min-width: 641px) and (min-height: 560px) and (max-height: 820px) and (pointer: fine) {
+  .calc-tool .calc-note.void { display: none; }
 }
 /* iPad 縦など、道具パネルを出すと仕訳欄が狭くなるときは借方・貸方を縦に並べる */
 @media (min-width: 641px) and (max-width: 940px) and (min-height: 560px) {
