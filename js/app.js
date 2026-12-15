@@ -606,36 +606,44 @@
   const tutQi = (si) => { const r = tut.res[si]; const i = r.findIndex((x) => !x.ok && !x.shown); return i < 0 ? r.length : i; };
   const tutStepDone = (si) => tutQi(si) >= tut.res[si].length;
   // 表示：at より後のステップでは出す。at のステップでは、問いに全部答えたら「新しく出た行」として出す
-  const tutVis = (at, si, done) => (at == null || at < si ? 'on' : at === si && done ? 'new' : '');
+  // aq があるものは、そのステップの aq 番目（0から）の問いに答えた時点で出す
+  const tutVis = (o, si, done, qd) => {
+    const at = o ? o.at : null;
+    if (at == null || at < si) return 'on';
+    if (at !== si) return '';
+    if (o.aq != null) return qd > o.aq ? 'new' : '';
+    return done ? 'new' : '';
+  };
   function tutCell(c, si, done) {
     let v = c, cls = '';
-    if (c && typeof c === 'object') { const s = tutVis(c.at, si, done); if (!s) return '<td></td>'; v = c.v; if (s === 'new') cls = 'new'; }
+    if (c && typeof c === 'object') { const s = tutVis(c, si, done, tutQi(si)); if (!s) return '<td></td>'; v = c.v; if (s === 'new') cls = 'new'; }
     if (typeof v === 'number') return `<td class="num ${cls}">${fmt(v)}</td>`;
     return `<td class="${/^[△\d]/.test(v || '') ? 'num ' : ''}${cls}">${esc(v || '')}</td>`;
   }
   function tutItemHtml(it, si, done) {
-    if (it.from != null && si < it.from) return '';
+    if ((it.from != null && si < it.from) || (it.until != null && si > it.until)) return '';
+    const qd = tutQi(si); // このステップで答え終えた問いの数
     if (it.k === 'note') {
-      return `<div class="sheet-notes"><h4>${esc(it.title)}</h4><ol>${it.items.map((x, i) => `<li class="${it.hl && it.hl[i] === si ? 'tut-hl' : ''}">${esc(x)}</li>`).join('')}</ol></div>`;
+      return `<div class="sheet-notes"><h4>${esc(it.title)}</h4><ol>${it.items.map((x, i) => `<li class="${it.hl && it.hl[i] === si ? 'tut-use' : ''}">${esc(x)}</li>`).join('')}</ol></div>`;
     }
     if (it.k === 'je') {
       return it.at === si && done ? `<div class="entry tut-je"><p class="entry-t">仕訳：${esc(it.t)}</p>${entryTable(it.d, it.c)}</div>` : '';
     }
     if (it.k === 'table') {
-      const rows = it.rows.map((r) => ({ r, s: tutVis(r.at, si, done) })).filter((x) => x.s);
+      const rows = it.rows.map((r) => ({ r, s: tutVis(r, si, done, qd) })).filter((x) => x.s);
       if (!rows.length && it.from == null) return '';
-      const body = rows.map(({ r, s }) => `<tr class="${r.total ? 'total' : ''} ${s === 'new' ? 'new' : ''}">${r.c.map((c) => tutCell(c, si, done)).join('')}</tr>`).join('');
+      const body = rows.map(({ r, s }) => `<tr class="${r.total ? 'total' : ''} ${s === 'new' ? 'new' : ''} ${r.hl && r.hl.includes(si) ? 'tut-use' : ''}">${r.c.map((c) => tutCell(c, si, done)).join('')}</tr>`).join('');
       const tbl = `<table class="sheet given tut-tbl"><thead><tr>${it.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`;
-      return it.fold ? `<details class="tut-fold" ${si === 0 ? 'open' : ''}><summary>${esc(it.title)}</summary>${tbl}</details>`
+      return it.fold ? `<details class="tut-fold" ${si <= (it.openUntil || 0) ? 'open' : ''}><summary>${esc(it.title)}</summary>${tbl}</details>`
         : `<div class="sheet-sec"><h4>${esc(it.title)}</h4>${tbl}</div>`;
     }
     // T字の勘定：借方・貸方とも、出ている行を上から詰めて書く（行数は全部書いたときに合わせて枠をそろえる）
-    const side = (lines) => lines.map((l) => ({ l, s: tutVis(l.at, si, done) })).filter((x) => x.s);
+    const side = (lines) => lines.map((l) => ({ l, s: tutVis(l, si, done, qd) })).filter((x) => x.s);
     const d = side(it.d), c = side(it.c), n = Math.max(it.d.length, it.c.length);
     const half = (x) => (x ? `<td class="${x.s === 'new' ? 'new' : ''}">${esc(x.l.dt)}</td><td class="${x.s === 'new' ? 'new' : ''}">${esc(x.l.s)}</td><td class="num ${x.s === 'new' ? 'new' : ''}">${fmt(x.l.m)}</td>` : '<td></td><td></td><td></td>');
     let body = '';
     for (let i = 0; i < n; i++) body += `<tr>${half(d[i])}${half(c[i]).replace('<td', '<td data-mid')}</tr>`;
-    const ts = it.tot ? tutVis(it.tot.at, si, done) : '';
+    const ts = it.tot ? tutVis(it.tot, si, done, qd) : '';
     if (ts) body += `<tr class="total ${ts === 'new' ? 'new' : ''}"><td></td><td>合計</td><td class="num">${fmt(it.tot.m)}</td><td data-mid></td><td>合計</td><td class="num">${fmt(it.tot.m)}</td></tr>`;
     return `<div class="sheet-sec t-wrap"><h4 class="t-name">${esc(it.name)}</h4><table class="sheet t-acct"><colgroup>${'<col class="c-dt"><col class="c-s"><col class="c-m">'.repeat(2)}</colgroup>
         <thead><tr><th colspan="3">借方</th><th colspan="3" data-mid>貸方</th></tr></thead><tbody>${body}</tbody></table></div>`;

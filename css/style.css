@@ -331,7 +331,8 @@ table.sheet.result td.c-ng { background: #fff1ef; }
 .tut-board { margin: 16px 0 4px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 16px; align-items: start; }
 .tut-board > .sheet-notes, .tut-board > .tut-fold, .tut-board > .tut-je { grid-column: 1 / -1; }
 .tut-board .sheet-notes { margin: 0 0 10px; }
-.tut-hl { background: #fff1b8; border-radius: 4px; padding: 0 4px; }
+.tut-use { background: #e3eeff; border-radius: 4px; padding: 0 4px; font-weight: 600; }
+table.sheet tr.tut-use td { background: #e3eeff; font-weight: 700; border-radius: 0; }
 .tut-fold { margin-bottom: 12px; }
 .tut-fold summary { cursor: pointer; color: var(--primary); font-weight: 700; font-size: 14px; margin-bottom: 6px; }
 .tut-tbl { max-width: 560px; }
