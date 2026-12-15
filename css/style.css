@@ -320,6 +320,54 @@ table.sheet.result td.c-ng { background: #fff1ef; }
 .entry { margin-bottom: 10px; }
 .entry-t { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
 
+/* チュートリアル（勘定記入・決算） */
+.tut-links { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.card .tut-links { margin: 14px 0 0; }
+.tut-link { border: 1px solid #a9d8c4; background: #e6f4ef; color: #1e6b4c; border-radius: 6px; padding: 5px 10px; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; text-align: left; }
+.tut-link:hover { background: #d6ede3; }
+.tut-done { margin-left: 6px; color: var(--ok); }
+.tut-step-t { margin: 0 0 6px; font-size: 18px; }
+.tut .exp p { margin: 0 0 6px; }
+.tut-board { margin: 16px 0 4px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 16px; align-items: start; }
+.tut-board > .sheet-notes, .tut-board > .tut-fold, .tut-board > .tut-je { grid-column: 1 / -1; }
+.tut-board .sheet-notes { margin: 0 0 10px; }
+.tut-hl { background: #fff1b8; border-radius: 4px; padding: 0 4px; }
+.tut-fold { margin-bottom: 12px; }
+.tut-fold summary { cursor: pointer; color: var(--primary); font-weight: 700; font-size: 14px; margin-bottom: 6px; }
+.tut-tbl { max-width: 560px; }
+.tut-je { background: #fbfaf5; border: 1px solid #ece4c8; border-radius: 8px; padding: 8px 10px; margin-bottom: 12px; }
+.tut-je table.je { background: #fff; min-width: 0; max-width: 480px; }
+table.t-acct { font-size: 13px; table-layout: fixed; }
+table.t-acct col.c-dt { width: 13%; }
+table.t-acct col.c-s { width: 21%; }
+table.t-acct col.c-m { width: 16%; }
+table.t-acct td { overflow-wrap: anywhere; }
+table.t-acct th { text-align: center; }
+table.t-acct td { padding: 4px 5px; height: 30px; }
+table.t-acct [data-mid] { border-left: 2px solid #9fb3c8; }
+.t-name { text-align: center; border-bottom: 2px solid var(--primary); padding-bottom: 2px; }
+table.sheet td.new, table.sheet tr.new td { background: #fff6d1; }
+.tqs { margin-top: 8px; }
+.tq { border-top: 1px dashed var(--line); padding-top: 12px; margin-top: 12px; }
+.tq-t { font-weight: 700; margin: 0 0 8px; }
+.tq-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.tq-opt { white-space: normal; text-align: left; }
+.tq-opt.wrong { border-color: var(--ng); color: var(--ng); text-decoration: line-through; }
+.tq-num .btn { flex: none; }
+.tq-ng { color: var(--ng); font-size: 14px; margin: 8px 0 0; }
+.tq.done p { margin: 0; }
+.tq.done .tq-a { font-weight: 700; color: var(--ok); }
+.tq.done.shown .tq-a { color: var(--primary); }
+.tq-ex { font-size: 14px; margin-top: 4px !important; }
+.tut-next-note { margin: 16px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--ok-l); color: var(--ok); font-size: 14px; font-weight: 600; }
+@media (max-width: 640px) {
+  .tut-board { grid-template-columns: minmax(0, 1fr); }
+  table.t-acct { font-size: 12px; }
+  table.t-acct td { padding: 3px 3px; }
+  .tq-opts .btn { flex: 1 1 auto; }
+  .tq-num input { max-width: 150px; }
+}
+
 /* 道具パネル（電卓・メモ）
    スマホ：右下の［メモ］［電卓］ボタンで開閉し、ボタンの上にパネルを出す
    iPad・PC：画面右側に電卓、その下にメモ（見出しを押して表示/非表示） */

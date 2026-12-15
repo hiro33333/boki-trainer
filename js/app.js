@@ -570,6 +570,7 @@
           return `<div class="cat-card">
             <div class="cat-top"><h3>${esc(c.name)}</h3><span class="muted">${s.mastered}/${s.total}問 正解${s.wrong ? `・<span class="ng-t">間違い${s.wrong}問</span>` : ''}${s.rate == null ? '' : `・正答率${s.rate}%`}${s.fresh ? `・未回答${s.fresh}問` : ''}</span></div>
             ${gaugeHtml(s.mastered, s.wrong, s.total, 'thin')}
+            ${tutLinksHtml(g, c.id)}
             <div class="cat-btns"><button class="btn ghost small" data-act="points" data-arg="${c.id}">要点を見る</button><button class="btn small" data-act="practice" data-arg="${c.id}">練習する</button></div>
           </div>`;
         }).join('')}
@@ -581,8 +582,108 @@
     const c = catsOf(g).find((x) => x.id === state.cat);
     return `
       <div class="page-head"><button class="back" data-act="nav" data-arg="cats">← 分野一覧</button><h2>${esc(c.name)}　要点</h2></div>
-      <div class="card"><ul class="points">${c.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>
+      <div class="card"><ul class="points">${c.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>${tutLinksHtml(g, c.id)}</div>
       <div class="center"><button class="btn" data-act="practice" data-arg="${c.id}">この分野を練習する</button></div>`;
+  }
+
+  // ---------- チュートリアル（js/tutorial.js） ----------
+  // 1ステップずつ説明を読み、問いに答えて進む。答えた結果は画面を離れるまで覚えておく（成績には記録しない）
+  const TUT_KEY = 'boki.tutDone';
+  const tutDone = local.get(TUT_KEY, {}); // 最後のステップまで進んだチュートリアル
+  let tut = null;
+  const tutsOf = (g, cat) => (typeof TUTORIALS === 'undefined' ? [] : TUTORIALS).filter((t) => t.grade === g && t.cat === cat);
+  function tutLinksHtml(g, cat) {
+    const list = tutsOf(g, cat);
+    return list.length ? `<div class="tut-links">${list.map((t) =>
+      `<button class="tut-link" data-act="tut" data-arg="${t.id}">📖 チュートリアル：${esc(t.short)}${tutDone[t.id] ? '<span class="tut-done">✓</span>' : ''}</button>`).join('')}</div>` : '';
+  }
+  function startTutorial(id) {
+    const t = TUTORIALS.find((x) => x.id === id);
+    if (!t) return;
+    tut = { t, step: 0, res: t.steps.map((s) => (s.qs || []).map(() => ({ ok: false, shown: false, wrong: [], tries: 0, val: '' }))) };
+    go('tutorial');
+  }
+  const tutQi = (si) => { const r = tut.res[si]; const i = r.findIndex((x) => !x.ok && !x.shown); return i < 0 ? r.length : i; };
+  const tutStepDone = (si) => tutQi(si) >= tut.res[si].length;
+  // 表示：at より後のステップでは出す。at のステップでは、問いに全部答えたら「新しく出た行」として出す
+  const tutVis = (at, si, done) => (at == null || at < si ? 'on' : at === si && done ? 'new' : '');
+  function tutCell(c, si, done) {
+    let v = c, cls = '';
+    if (c && typeof c === 'object') { const s = tutVis(c.at, si, done); if (!s) return '<td></td>'; v = c.v; if (s === 'new') cls = 'new'; }
+    if (typeof v === 'number') return `<td class="num ${cls}">${fmt(v)}</td>`;
+    return `<td class="${/^[△\d]/.test(v || '') ? 'num ' : ''}${cls}">${esc(v || '')}</td>`;
+  }
+  function tutItemHtml(it, si, done) {
+    if (it.from != null && si < it.from) return '';
+    if (it.k === 'note') {
+      return `<div class="sheet-notes"><h4>${esc(it.title)}</h4><ol>${it.items.map((x, i) => `<li class="${it.hl && it.hl[i] === si ? 'tut-hl' : ''}">${esc(x)}</li>`).join('')}</ol></div>`;
+    }
+    if (it.k === 'je') {
+      return it.at === si && done ? `<div class="entry tut-je"><p class="entry-t">仕訳：${esc(it.t)}</p>${entryTable(it.d, it.c)}</div>` : '';
+    }
+    if (it.k === 'table') {
+      const rows = it.rows.map((r) => ({ r, s: tutVis(r.at, si, done) })).filter((x) => x.s);
+      if (!rows.length && it.from == null) return '';
+      const body = rows.map(({ r, s }) => `<tr class="${r.total ? 'total' : ''} ${s === 'new' ? 'new' : ''}">${r.c.map((c) => tutCell(c, si, done)).join('')}</tr>`).join('');
+      const tbl = `<table class="sheet given tut-tbl"><thead><tr>${it.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`;
+      return it.fold ? `<details class="tut-fold" ${si === 0 ? 'open' : ''}><summary>${esc(it.title)}</summary>${tbl}</details>`
+        : `<div class="sheet-sec"><h4>${esc(it.title)}</h4>${tbl}</div>`;
+    }
+    // T字の勘定：借方・貸方とも、出ている行を上から詰めて書く（行数は全部書いたときに合わせて枠をそろえる）
+    const side = (lines) => lines.map((l) => ({ l, s: tutVis(l.at, si, done) })).filter((x) => x.s);
+    const d = side(it.d), c = side(it.c), n = Math.max(it.d.length, it.c.length);
+    const half = (x) => (x ? `<td class="${x.s === 'new' ? 'new' : ''}">${esc(x.l.dt)}</td><td class="${x.s === 'new' ? 'new' : ''}">${esc(x.l.s)}</td><td class="num ${x.s === 'new' ? 'new' : ''}">${fmt(x.l.m)}</td>` : '<td></td><td></td><td></td>');
+    let body = '';
+    for (let i = 0; i < n; i++) body += `<tr>${half(d[i])}${half(c[i]).replace('<td', '<td data-mid')}</tr>`;
+    const ts = it.tot ? tutVis(it.tot.at, si, done) : '';
+    if (ts) body += `<tr class="total ${ts === 'new' ? 'new' : ''}"><td></td><td>合計</td><td class="num">${fmt(it.tot.m)}</td><td data-mid></td><td>合計</td><td class="num">${fmt(it.tot.m)}</td></tr>`;
+    return `<div class="sheet-sec t-wrap"><h4 class="t-name">${esc(it.name)}</h4><table class="sheet t-acct"><colgroup>${'<col class="c-dt"><col class="c-s"><col class="c-m">'.repeat(2)}</colgroup>
+        <thead><tr><th colspan="3">借方</th><th colspan="3" data-mid>貸方</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  }
+  function tutQHtml(q, r, cur) {
+    const ansText = q.o ? q.o[q.a] : `${fmt(q.n)} ${q.u || ''}`;
+    if (r.ok || r.shown) {
+      return `<div class="tq done ${r.ok ? 'ok' : 'shown'}"><p class="tq-t">${esc(q.t)}</p>
+        <p class="tq-a">${r.ok ? '◯ 正解' : '答え'}：${esc(ansText)}</p>${q.ex ? `<p class="tq-ex">${esc(q.ex)}</p>` : ''}</div>`;
+    }
+    if (!cur) return '';
+    const input = q.o
+      ? `<div class="tq-opts">${q.o.map((o, j) => `<button class="btn ghost tq-opt ${r.wrong.includes(j) ? 'wrong' : ''}" data-act="tans" data-arg="${j}" ${r.wrong.includes(j) ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>`
+      : `<div class="num-input tq-num"><input id="tnum" class="amt big" inputmode="numeric" autocomplete="off" aria-label="答え" value="${esc(r.val)}"><span>${esc(q.u || '')}</span><button class="btn" data-act="tnum" id="primary">答える</button></div>`;
+    const ng = r.tries ? `<p class="tq-ng">✕ ちがいます${!q.o && r.val ? `（${esc(r.val)}）` : ''}。${esc(q.hint || 'もう一度考えてみましょう。')}</p>` : '';
+    const show = r.tries >= 2 ? '<button class="link" data-act="tshow">答えを見る</button>' : '';
+    return `<div class="tq cur"><p class="tq-t">${esc(q.t)}</p>${input}${ng}${show}</div>`;
+  }
+  function viewTutorial() {
+    if (!tut) return viewCats();
+    const t = tut.t, si = tut.step, st = t.steps[si], n = t.steps.length, done = tutStepDone(si), qi = tutQi(si), last = si === n - 1;
+    if (last && done && !tutDone[t.id]) { tutDone[t.id] = Date.now(); local.set(TUT_KEY, tutDone); }
+    const qs = (st.qs || []).map((q, i) => tutQHtml(q, tut.res[si][i], i === qi)).join('');
+    const nav = last
+      ? `<div class="btn-row center"><button class="btn ghost" data-act="tprev">← 前へ</button><button class="btn ghost" data-act="tut" data-arg="${t.id}">最初からもう一度</button><button class="btn" data-act="practice" data-arg="${t.cat}">練習問題に進む →</button></div>`
+      : `<div class="btn-row"><button class="btn ghost" data-act="tprev" ${si ? '' : 'disabled'}>← 前へ</button>${done
+        ? '<button class="btn" data-act="tnext" id="primary">次へ →</button>'
+        : '<button class="btn" disabled title="問いに答えると進めます">次へ →</button>'}</div>`;
+    return `
+      <div class="page-head"><button class="back" data-act="nav" data-arg="cats">← 分野一覧</button><h2>${esc(t.title)}</h2></div>
+      <div class="progress thin"><div style="width:${((si + (done ? 1 : 0)) / n) * 100}%"></div></div>
+      <div class="card tut">
+        <div class="q-meta"><span class="tag type-sheet">チュートリアル</span><span class="q-count">ステップ ${si + 1} / ${n}</span></div>
+        <h3 class="tut-step-t">${esc(st.t)}</h3>
+        ${expHtml(st.text)}
+        <div class="tut-board">${t.board.map((it) => tutItemHtml(it, si, done)).join('')}</div>
+        ${qs ? `<div class="tqs">${qs}</div>` : ''}
+        ${!last && done && (st.qs || []).length ? '<p class="tut-next-note">◯ このステップは完了です。黄色の行が、いま書き加えたところです。</p>' : ''}
+        ${nav}
+      </div>`;
+  }
+  // 答えた後：次の問い（なければ［次へ］）が見えるようにする。PC・iPad では金額の入力欄にカーソルを置く
+  function tutAfterAnswer() {
+    render();
+    const box = $app.querySelector('.tq.cur') || $app.querySelector('.tut-next-note') || $app.querySelector('.tq.done:last-child');
+    if (box) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const inp = $app.querySelector('#tnum');
+    if (inp && toolSide()) inp.focus({ preventScroll: true });
   }
 
   // ---------- 練習（1問ずつ採点） ----------
@@ -1469,7 +1570,7 @@
 
   // ---------- 描画 ----------
   function render() {
-    const views = { home: viewHome, cats: viewCats, points: viewPoints, practice: viewPractice, testSetup: viewTestSetup, test: viewTest, testResult: viewTestResult, history: viewHistory };
+    const views = { home: viewHome, cats: viewCats, points: viewPoints, practice: viewPractice, testSetup: viewTestSetup, test: viewTest, testResult: viewTestResult, history: viewHistory, tutorial: viewTutorial };
     $app.innerHTML = (views[state.view] || viewHome)();
     if (state.view === 'test' && session && session.endAt && !timerId) timerId = setInterval(tickTimer, 500);
     if (state.view === 'test') tickTimer();
@@ -1552,6 +1653,24 @@
         row.querySelector('select').focus();
         break;
       }
+      case 'tut': startTutorial(arg); break;
+      case 'tans': case 'tnum': case 'tshow': {
+        if (!tut) break;
+        const si = tut.step, i = tutQi(si), q = (tut.t.steps[si].qs || [])[i], r = tut.res[si][i];
+        if (!q) break;
+        if (act === 'tshow') r.shown = true;
+        else if (act === 'tans') { const j = Number(arg); if (j === q.a) r.ok = true; else { r.wrong.push(j); r.tries++; } }
+        else {
+          const el = $app.querySelector('#tnum'), v = el ? el.value : '', num = parseNum(v);
+          if (num == null) { if (el) el.focus(); break; }
+          r.val = v;
+          if (num === q.n) r.ok = true; else r.tries++;
+        }
+        tutAfterAnswer();
+        break;
+      }
+      case 'tnext': if (tut && tut.step < tut.t.steps.length - 1) { tut.step++; render(); window.scrollTo(0, 0); } break;
+      case 'tprev': if (tut && tut.step > 0) { tut.step--; render(); window.scrollTo(0, 0); } break;
       case 'submit': submitPractice(false); break;
       case 'skip': submitPractice(true); break;
       case 'next': Object.assign(session, { idx: session.idx + 1, ans: null, answered: false, ok: false, detailOpen: false }); render(); window.scrollTo(0, 0); break;
@@ -1633,7 +1752,7 @@
   // Enterキーで解答・次へ（練習モード）
   document.addEventListener('keydown', (e) => {
     if (document.getElementById('modal')) { if (e.key === 'Escape') closeModal(false); return; }
-    if (e.key !== 'Enter' || state.view !== 'practice' || e.isComposing) return;
+    if (e.key !== 'Enter' || (state.view !== 'practice' && state.view !== 'tutorial') || e.isComposing) return;
     if (e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON' || e.target.tagName === 'TEXTAREA' || e.target.closest('#tools')) return;
     const btn = document.getElementById('primary');
     if (btn) { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); btn.click(); }
