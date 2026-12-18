@@ -511,6 +511,8 @@ table.sheet td.new, table.sheet tr.new td, .tut-fig .new { background: #fff6d1; 
 .fab[aria-expanded="true"] { background: #5b3a99; border-color: #5b3a99; color: #fff; }
 main.inner:has(.tools) { padding-bottom: 90px; }
 /* 正解後も解答欄のそばに場所を確保し、固定表示に切り替わったときのずれを防ぐ。 */
+.next-end { display:none; }
+.practice-submit { display:contents; }
 .next-slot { display:flex; align-items:center; justify-content:flex-end; min-height:56px; }
 .answer-area + .next-slot { margin-top:12px; }
 .next-float.near-answer { position:static; box-shadow:0 3px 12px rgba(12,46,45,.14); }
@@ -548,6 +550,7 @@ main.inner:has(.tools) { padding-bottom: 90px; }
 .next-review:hover { background: var(--primary-l); }
 main.inner:has(.next-float) { padding-bottom: calc(84px + env(safe-area-inset-bottom,0px)); }
 @media (max-width: 640px), (max-height: 559px) {
+  .intro-tip.after-answer { display:none; }
   /* 電卓・メモのボタンと、開いた道具の間に置く。 */
   .tools + .next-float { bottom: calc(78px + env(safe-area-inset-bottom,0px)); }
   .tools:has(+ .next-float) .fab-row { margin-top: 64px; }
@@ -630,9 +633,21 @@ main.inner:has(.next-float) { padding-bottom: calc(84px + env(safe-area-inset-bo
     max-height: calc(100vh - 88px); overflow-y: auto; overscroll-behavior: contain;
   }
   .fab-row { display: none; }
-  /* 右の列が開いている場合は、問題と同じ列の右下に置く。 */
-  .tools.any-on + .next-float { right: calc(var(--col-w) + 32px); }
-  .tools:not(.any-on) + .next-float { right: 88px; }
+  /* iPad・PCの練習では、解答ボタンと同じ位置と、解説の下の2か所から進める。 */
+  .practice-submit { display:flex; flex-direction:column-reverse; align-items:flex-end; }
+  .practice-submit, .question .answer-area + .next-slot { margin-top:20px; min-height:0; }
+  .practice-submit .btn-row { margin-top:0; }
+  .question .je-foot { min-height:52px; }
+  .question .next-slot .next-float {
+    position:static; flex-wrap:wrap; justify-content:flex-end;
+    padding:0; border:0; background:none; box-shadow:none;
+  }
+  .question [data-act="submit"], .question [data-act="next"] {
+    min-width:9.5em; min-height:46px; padding:11px 22px; white-space:nowrap;
+  }
+  .question .feedback { scroll-margin-top:72px; }
+  .question .next-end { display:flex; }
+  main.inner:has(.question .next-end) { padding-bottom:0; }
   /* 試算表・整理事項：メモの下。開くと中でスクロール（電卓が押し出されないよう高さを抑える） */
   .tools .nm-long { display: none; }
   .tools .nm-short { display: inline; }

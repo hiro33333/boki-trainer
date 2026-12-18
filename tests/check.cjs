@@ -343,19 +343,23 @@ function checkFloatingStyles(){
    style.textContent=require('node:fs').readFileSync(link.getAttribute('href').split('?')[0],'utf8');
    doc.head.append(style);
  }
- let fixed=false;
- function inspect(sheet){
+ let fixed=false, endHidden=false, inline=false, endShown=false;
+ function inspect(sheet,side=false){
    for(const rule of sheet.cssRules){
-     if (rule.cssRules) inspect(rule);
+     if (rule.cssRules) inspect(rule,rule.media?.mediaText==='(min-width: 641px) and (min-height: 560px)');
      if (!rule.selectorText) continue;
      if (rule.selectorText==='.next-float' && rule.style.position==='fixed') fixed=true;
+     if (!side && rule.selectorText==='.next-end' && rule.style.display==='none') endHidden=true;
+     if (side && rule.selectorText==='.question .next-slot .next-float' && rule.style.position==='static') inline=true;
+     if (side && rule.selectorText==='.question .next-end' && rule.style.display==='flex') endShown=true;
      if (rule.style.display==='none' && /\.next-(fab|float)\b/.test(rule.selectorText)) {
        assert.equal(rule.selectorText,'.tools.kb + .next-float');
      }
    }
  }
  for (const sheet of doc.styleSheets) inspect(sheet);
- assert(fixed);
+ assert(fixed && endHidden,'phone: floating next only');
+ assert(inline && endShown,'tablet/desktop: inline next and another after feedback');
  w.close();
 }
 function checkFloatingAndZero(viewport){
@@ -387,19 +391,26 @@ function checkFloatingAndZero(viewport){
    for (const [top, near] of [[150,true],[-90,false],[w.innerHeight,false],[120,true]]) {
      slot.getBoundingClientRect=()=>({top,bottom:top+56});
      w.dispatchEvent(new w.Event('scroll'));
-     assert.equal(bar.classList.contains('near-answer'),near);
+     assert.equal(bar.classList.contains('near-answer'),viewport==='small' && near);
      assert.equal($('.next-float'),bar);
    }
    assert($('.next-fab').textContent.includes('次の問題へ'));
+   assert.equal($$('#primary').length,1);
+   const end=$('.feedback + .next-end [data-act="next"]');
+   assert.equal(end.textContent,$('#primary').textContent);
    assert(!w.userAnswerHtml(current,session().ans).includes('—'));
    click('explanation');
    assert($('.feedback .exp-box').open && scrolls.at(-1)===$('.feedback'));
-   click('next');
+   if(viewport==='large') end.click();
+   else click('next');
    assert.equal(session().idx,1);
+   assert.equal(session().correct,1);
+   assert(!$('.next-end'));
    assert(!$('.next-float'));
    fill(session().list[1]);
    click('submit');
    assert.equal($('.next-fab').textContent,'結果を見る');
+   assert.equal($('.feedback + .next-end button').textContent,'結果を見る');
    assert(!$('.tools'));
    assert($('.answer-area + .next-slot .next-fab'));
    click('next');
@@ -415,9 +426,10 @@ function checkFloatingAndZero(viewport){
  start();
  click('skip');
  assert($('.next-float') && !$('.next-correct'));
+ assert.equal($('.feedback.ng + .next-end button').textContent,$('#primary').textContent);
  assert(scrolls.at(-1)===$('.feedback'));
  $('#logo').click();click('nav','testSetup');click('startMock');
- assert(!$('.next-fab'));
+ assert(!$('.next-fab') && !$('.next-end'));
  const first=session().list[0];
  $('.je-d input').value='０';
  $('.je-d input').dispatchEvent(new w.Event('input',{bubbles:true}));
@@ -430,7 +442,7 @@ function checkFloatingAndZero(viewport){
  assert(w.check(first,session().answers[0]));
  assert(!$('.next-float'));
  w.close();
- console.log('OK: floating button, explanation, scrolling, unused zeros, selected zero, test',viewport);
+ console.log('OK: next buttons, explanation, scrolling, unused zeros, selected zero, test',viewport);
 }
 
 function checkDesktop(){

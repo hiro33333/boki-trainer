@@ -1090,6 +1090,7 @@
     }
     const q = s.list[s.idx];
     const tools = q.type !== 'choice' ? toolsHtml(q, s.answered) : '';
+    const nextLabel = s.idx + 1 < s.list.length ? '次の問題へ →' : '結果を見る';
     return `
       <div class="page-head"><button class="back" data-act="quit">← やめる</button><h2>${esc(s.title)}</h2></div>
       <div class="progress thin"><div style="width:${(s.idx / s.list.length) * 100}%"></div></div>
@@ -1097,21 +1098,25 @@
         ${questionHead(q, `${s.idx + 1} / ${s.list.length}`)}
         ${s.isReview ? weakNoteHtml(q, s.answered) : ''}
         ${detailHtml(q, s.detailOpen)}
-        ${q.cat==='intro' && !s.answered ? '<p class="intro-tip">左の借方と右の貸方に、科目を1つずつ選び、同じ金額を入れてみましょう。<br>資産・費用は借方で増え、負債・純資産・収益は貸方で増えます。</p>':''}
+        ${q.cat==='intro' ? `<p class="intro-tip${s.answered?' after-answer':''}">左の借方と右の貸方に、科目を1つずつ選び、同じ金額を入れてみましょう。<br>資産・費用は借方で増え、負債・純資産・収益は貸方で増えます。</p>`:''}
         <div class="answer-area">${inputHtml(q, s.ans, s.answered)}</div>
-        ${s.answered ? `<div class="next-slot">${tools}${nextFab('next', s.idx + 1 < s.list.length ? '次の問題へ →' : '結果を見る', s.ok)}</div>` + feedbackHtml(q, s.ans, s.ok)
-          : `${tools}<p class="hint">「わからない」を押すと解説が開き、不正解として記録されます。</p>
+        ${s.answered ? `<div class="next-slot">${tools}${nextFab('next', nextLabel, s.ok)}</div>
+          ${feedbackHtml(q, s.ans, s.ok)}
+          <div class="btn-row next-end"><button type="button" class="btn" data-act="next">${nextLabel}</button></div>`
+          : `${tools}<div class="practice-submit">
+             <p class="hint">「わからない」を押すと解説が開き、不正解として記録されます。</p>
              <div class="btn-row">
                <button class="btn ghost" data-act="skip">わからない</button>
                <button class="btn" data-act="submit" id="primary">解答する</button>
-             </div>`}
+             </div>
+           </div>`}
       </div>`;
   }
 
   // 解答欄が見える間はそこに置き、画面外に出たら同じボタンを画面下に固定する。
   function positionNext() {
     const slot = $app.querySelector('.next-slot');
-    if (!slot) return;
+    if (!slot || (state.view==='practice' && toolSide())) return;
     const bar = slot.querySelector('.next-float');
     const bounds = slot.getBoundingClientRect();
     const gap = parseFloat(getComputedStyle(bar).bottom) || 12;
@@ -1147,12 +1152,18 @@
     s.ans = skip ? null : readAnswer(q);
     if (!skip && isBlank(q, s.ans)) { ask('解答を入力してください。わからないときは「わからない」を押すと、正解と解説が表示されます。', 'OK', null); return; }
     if (!skip && q.type==='journal' && journalError(s.ans)) { ask(journalError(s.ans),'入力に戻る', null); return; }
+    const submitTop = toolSide() ? $app.querySelector('#primary').getBoundingClientRect().top : null;
     s.ok = check(q, s.ans);
     if (s.ok) s.correct++;
     s.answered = true;
     recordResult(q, s.ok,s.ans);
     render();
     if (!s.ok) showPracticeFeedback();
+    else if (submitTop!==null && submitTop>=0 && submitTop<innerHeight) {
+      // 表問題は採点時に入力表が消える。押した位置に「次の問題へ」が残るようにする。
+      const delta = $app.querySelector('#primary').getBoundingClientRect().top - submitTop;
+      if (Math.abs(delta)>1) window.scrollBy(0, delta);
+    }
   }
 
   function showPracticeFeedback() {
