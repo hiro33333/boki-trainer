@@ -413,7 +413,7 @@ table.sheet td.new, table.sheet tr.new td, .tut-fig .new { background: #fff6d1; 
 .tut-key.dim { background: var(--bg); border: 1px dashed #9fb3c8; }
 .tut-span-foot { margin: 6px 0 0; text-align: left; font-size: 13px; }
 .tut-post-je { margin: 0; font-weight: 700; }
-.tut-post-arrow { margin: 0; }
+.tut-post-from { margin: 10px 0 2px; text-align: left; font-size: 13px; color: var(--primary-d); }
 .tut-fig .t-wrap { margin: 0; text-align: left; }
 .tut-post-q { text-align: center; color: var(--primary-d); }
 .tut-fig .t-acct td { font-size: 12px; white-space: nowrap; }

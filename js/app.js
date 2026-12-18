@@ -756,21 +756,27 @@
       <p class="tut-span-key"><span class="tut-key use"></span>このステップで見るところ<span class="tut-key dim"></span>当期の費用ではない分</p>
       ${foot ? `<p class="tut-span-foot">${foot}</p>` : ''}`);
   }
-  // 転記の図：仕訳の1行を、勘定のどちら側に、何と書くか
+  // 転記の図：仕訳1本を、借方の科目の勘定と貸方の科目の勘定に、片側ずつ書き写す。
+  //   rows の各行：acct の勘定の side 側に「dt・desc・m」を書く。qAcct（あれば）に答えるまでは書き先を「？」にして勘定を出さない。
+  //   qSide に答えるまでは書く側を「？」に、qDesc に答えるまでは摘要を「？」にする
   function tutPostHtml(f, figure) {
-    const qd = tutQi(tut.step), sideOk = qd > f.qSide, descOk = qd > f.qDesc;
-    const desc = descOk ? `<strong class="new">${esc(f.desc)}</strong>` : '<strong class="tut-blank">？</strong>';
-    const cells = `<td class="new">${esc(f.dt)}</td><td class="new">${desc}</td><td class="num new">${fmt(f.m)}</td>`;
-    const none = '<td></td><td></td><td></td>';
-    const row = !sideOk
-      ? `<tr><td colspan="6" class="tut-post-q">${esc(f.dt)}　${desc}　${fmt(f.m)}　… <strong class="tut-blank">？</strong> どちら側に書く？</td></tr>`
-      : `<tr>${f.side === 'd' ? cells + none.replace('<td', '<td data-mid') : none + cells.replace('<td', '<td data-mid')}</tr>`;
+    const qd = tutQi(tut.step);
+    const blank = '<strong class="tut-blank">？</strong>';
+    const accts = f.rows.map((r) => {
+      const head = `<p class="tut-post-from">${esc(r.from)} → ${r.qAcct != null && qd <= r.qAcct ? blank : `<b>${esc(r.acct)}勘定</b>へ`}</p>`;
+      if (r.qAcct != null && qd <= r.qAcct) return head;
+      const desc = qd > r.qDesc ? `<strong class="new">${esc(r.desc)}</strong>` : blank;
+      const cells = `<td class="new">${esc(r.dt)}</td><td class="new">${desc}</td><td class="num new">${fmt(r.m)}</td>`;
+      const none = '<td></td><td></td><td></td>';
+      const row = qd <= r.qSide
+        ? `<tr><td colspan="6" class="tut-post-q">${esc(r.dt)}　${desc}　${fmt(r.m)}　… ${blank} どちら側に書く？</td></tr>`
+        : `<tr>${r.side === 'd' ? cells + none.replace('<td', '<td data-mid') : none + cells.replace('<td', '<td data-mid')}</tr>`;
+      return `${head}<div class="sheet-sec t-wrap"><h4 class="t-name">${esc(r.acct)}</h4><table class="sheet t-acct"><colgroup>${'<col class="c-dt"><col class="c-s"><col class="c-m">'.repeat(2)}</colgroup>
+        <thead><tr><th colspan="3">借方</th><th colspan="3" data-mid>貸方</th></tr></thead><tbody>${row}</tbody></table></div>`;
+    }).join('');
     return figure('仕訳を勘定に書き写す（転記）', `
-      <p class="tut-post-je">仕訳：${esc(f.je)}</p>
-      <div class="tut-carry-arrow tut-post-arrow">↓</div>
-      <div class="sheet-sec t-wrap"><h4 class="t-name">${esc(f.acct)}（書き方の例）</h4><table class="sheet t-acct"><colgroup>${'<col class="c-dt"><col class="c-s"><col class="c-m">'.repeat(2)}</colgroup>
-        <thead><tr><th colspan="3">借方</th><th colspan="3" data-mid>貸方</th></tr></thead><tbody>${row}</tbody></table></div>
-      <p class="tut-span-foot">1行に「日付・摘要・金額」を書く。</p>`);
+      <p class="tut-post-je">仕訳：${esc(f.je)}</p>${accts}
+      ${f.foot ? `<p class="tut-span-foot">${esc(f.foot)}</p>` : ''}`);
   }
   function tutQHtml(q, r, cur) {
     const ansText = q.o ? q.o[q.a] : `${fmt(q.n)} ${q.u || ''}`;
