@@ -1,0 +1,99 @@
+/* 決算・勘定記入の練習。用語と、採点に影響するヒントを区別する。 */
+.guide-tools, .guide-bar, .guide-nav {
+  display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; justify-content:space-between;
+}
+.guide-tools {justify-content:flex-start; margin:12px 0 16px}
+.guide-tools select, .guide-head select {
+  font:inherit; font-size:16px; border:1px solid #9dbeb7; background:white; color:var(--primary-d);
+  border-radius:9px; padding:7px 9px; max-width:100%; min-height:42px; min-width:0;
+}
+.guide-tools select {width:13em; font-size:14px}
+.guide-tools .btn, .guide-nav .btn, .guide-bar .btn, .guide-how .btn {min-height:42px}
+.guide-definition, .guide-warning {width:100%; font-size:13px; line-height:1.65}
+.guide-warning {color:#775018}
+.guide-definition {padding:10px 12px; border-radius:10px; background:var(--primary-l); font-size:15px}
+.guide-definition button {
+  float:right; border:none; background:transparent; padding:2px 6px 6px; color:var(--primary-d); font:inherit;
+  text-decoration:underline; cursor:pointer;
+}
+.guide-used [data-act="guideStart"], .guide-used .guide-warning,
+.guide-nav:empty, .guide-how:empty, .guide-head:empty, .guide-status:empty {display:none}
+.guide-head {scroll-margin-top:8px; margin-bottom:12px; color:var(--primary-d)}
+.guide-head:focus {outline:none}
+.guide-bar strong {font-size:14px; color:#855011}
+.guide-bar .btn {padding:6px 12px; min-height:38px}
+.guide-route {font-size:13px; color:var(--muted); margin:3px 0 8px}
+.guide-head .guide-step {width:100%; font-weight:700; background-color:#f1faf7; border-color:#77b0a4}
+.guide-meter {height:4px; background:#e0eee9; border-radius:6px; margin-top:6px}
+.guide-meter span {display:block; height:100%; background:var(--primary); border-radius:6px}
+.guide-how {margin-bottom:14px}
+.guide-tip {border-left:4px solid var(--primary); background:#f0f8f5; padding:10px 14px; line-height:1.65; font-size:15px}
+.guide-tip strong {color:var(--primary-d); font-size:14px}
+.guide-tip p {margin:3px 0}
+.guide-formula {font-weight:700; margin-top:6px; color:var(--primary-d)}
+.guide-previous {margin-top:8px; border-top:1px solid #cde2da; padding-top:6px; font-size:14px}
+.guide-previous span {display:block}
+.guide-previous b {font-variant-numeric:tabular-nums; white-space:nowrap}
+.guide-write {margin-top:10px; color:#a13320; font-size:14px; font-weight:700}
+.guide-nav {justify-content:flex-end; padding:8px 0 12px; border-bottom:1px solid var(--line)}
+.guide-status {color:#775018; font-size:13px; margin:12px 0 0}
+.feedback.assisted {background:#fffaea; border-color:#e9cc88}
+.feedback.assisted .verdict {color:#754a0e}
+.guide-result {margin:5px 0 12px}
+
+/* 手順表示中も全欄が同じ解答表に残る。左右の資料パネルは全体のまま。 */
+.guide-focus > .sheet-sec:not(:has(.guide-look)),
+.guide-focus > .sheet-notes:not(:has(.guide-look)),
+.guide-focus > .sheet-sec tbody tr:not(.guide-look),
+.guide-focus > .sheet-notes li:not(.guide-look),
+.guide-focus .answer-area [hidden] {display:none}
+.guide-focus > .sheet-sec, .guide-focus > .sheet-notes {margin:8px 0}
+.guide-focus .answer-area .sheet-sec {margin-bottom:6px}
+.guide-focus .answer-area .sheet-grid {gap:4px 14px}
+.guide-focus .answer-area table.sheet {max-width:560px}
+.guide-look, .guide-target {outline:2px solid #bf3d28; outline-offset:-2px}
+.sheet-notes li.guide-look {background:#fff7ec; padding:4px 7px; border-radius:6px}
+table.sheet tr.guide-look td, table.sheet tr.guide-target td {background:#fff7ec}
+table.sheet tr.guide-look td:nth-last-child(2)::before,
+.sheet-notes li.guide-look::before {content:"★ "; color:#b3321f; font-weight:700}
+.guide-used table.sheet:has(select) td:first-child {white-space:nowrap}
+.guide-focus .answer-area .sheet-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+.question:has(.guide-tools) .slot-l table.given tbody td:nth-last-child(2)::before {display:inline-block; width:1.2em}
+.question:has(.guide-tools) .slot-l table.given tbody tr:not(.guide-look) td:nth-last-child(2)::before {content:""}
+.guide-target:not(:has(.guide-side)) :is(input,select), .guide-target td.guide-side input {
+  border:2px solid #b43120; background:white;
+}
+.guide-target:has(.guide-side) {outline:none}
+.guide-target .guide-side input:focus, .guide-target :is(input,select):focus {outline:3px solid var(--primary); outline-offset:0}
+@media (max-width:640px) {
+  .guide-tools {gap:7px}
+  .guide-tools .btn, .guide-tools select {flex:1 1 145px; width:100%; font-size:14px; padding-inline:6px}
+  .guide-tools select {font-size:16px; flex-basis:175px}
+  .guide-tip {font-size:14px; padding:8px 10px}
+  .guide-nav .btn {flex:1 1 auto}
+  .guide-head .guide-step {font-size:16px; padding-inline:5px}
+  .guide-focus .answer-area table.sheet :is(input,select) {font-size:16px; min-height:40px; padding-inline:4px}
+  .guide-focus .answer-area table.sheet select {min-width:94px}
+  .guide-focus .answer-area table.sheet input {min-width:67px}
+}
+/* 画面下の道具ボタンが「次の手順へ」に重なる前に、表の下に収める。 */
+@media (max-width:640px), (max-height:559px) {
+  .guide-focus > .tools:not(.any-on) {position:sticky; margin-block:6px; left:auto; right:auto}
+  .guide-focus > .tools.any-on + .guide-nav {margin-top:68px}
+  .guide-focus .fab-row {gap:6px}
+}
+/* 試算表と右の道具を同時に開いたときも、中央の解答欄を覆わない。 */
+@media (min-width:980px) and (min-height:560px) and (orientation:landscape) {
+  :root:has(.guide-tools):has(#tools.any-on .slot-l) {
+    --tw-z:min(calc(var(--tw) * var(--calc-z, 1)),32vw);
+    --col-w:min(32vw, max(var(--tw-z), 300px));
+  }
+  .question:has(.guide-tools) .tools.any-on .slot-l {max-width:min(34vw,560px)}
+  main.inner:has(.guide-tools):has(#tools.any-on .slot-l) {
+    margin-inline:max(calc(var(--lw) + 26px), (100% - 860px)/2) max(calc(var(--col-w) + 26px), (100% - 860px)/2);
+    padding-inline:0;
+  }
+  .question:has(.guide-tools):has(#tools.any-on .slot-l) {padding-inline:10px}
+  .question:has(.guide-tools) .tools.any-on:has(.slot-l) .tools-col .tool-head {padding-inline:8px; gap:5px}
+  .question:has(.guide-tools):has(#tools.any-on .slot-l) table.sheet input.amt {min-width:66px}
+}

@@ -13,7 +13,7 @@ w.matchMedia=q=>({matches:viewport==='small'?q.includes('max-width: 640px'):view
 w.localStorage.setItem("boki.stats",'{"test":"intact"}');
 if(previous)w.localStorage.setItem('study.v2.resume',JSON.stringify(previous));
 const code=$$('script[src]').map(s=>fs.readFileSync(s.getAttribute('src').split('?')[0],'utf8')).join('\n');
-w.eval(code.replace('window.__boki =','Object.assign(window,{READINGS,accountTerm,check,isBlank,userAnswerHtml,termsIn,gradeSummary,sheetScore,makeQuestion,finishTest,tickTimer,startPractice,getTut:()=>tut,QUESTIONS,TUTORIALS,CATEGORIES,GLOSSARY});window.__boki ='));
+w.eval(code.replace('window.__boki =','Object.assign(window,{buildSheetGuide,READINGS,accountTerm,check,isBlank,userAnswerHtml,termsIn,gradeSummary,sheetScore,makeQuestion,finishTest,tickTimer,startPractice,getTut:()=>tut,QUESTIONS,TUTORIALS,CATEGORIES,GLOSSARY});window.__boki ='));
 const click=(act,arg)=>{const sel='[data-act="'+act+'"]'+(arg==null?'':'[data-arg="'+arg+'"]');const el=$(sel); assert.ok(el,'missing '+sel+' in '+$('#app').textContent.trim().slice(0,160));assert(!el.disabled,'disabled '+sel);el.click();assert.equal(errors.length,0)};
 const answer=(q)=>q.type==='choice'?q.answer:q.type==='number'?String(q.answer):q.type==='journal'?{d:q.debit.map(([a,m])=>({a,m:String(m)})),c:q.credit.map(([a,m])=>({a,m:String(m)}))}:q.sections.flatMap(sec=>sec.rows.flat()).filter(c=>c&&typeof c==='object').map(c=>c.s??(c.a===0?'':String(c.a)));
 function fill(q, correct=true) {
@@ -448,6 +448,77 @@ function checkFloatingAndZero(viewport){
  console.log('OK: next buttons, explanation, scrolling, unused zeros, selected zero, test',viewport);
 }
 
+function checkSheetGuides(){
+ const {w,$,$$,click,fill,assert,session,errors}=setup('large');
+ const ids=['3-s01','3-s02','3-s03','3-s04','2-income','2-consolidate'];
+ const byId=id=>w.QUESTIONS.find(q=>q.id===id);
+ const start=(...ids)=>w.startPractice(ids.map(byId),'練習',false,{order:'guided'});
+ const current=()=>session().list[session().idx];
+ const change=(sel,value)=>{const el=$(sel);el.value=value;el.dispatchEvent(new w.Event('change',{bubbles:true}))};
+ const stats=id=>JSON.parse(w.localStorage.getItem('study.v2.stats'))[id];
+ for (const id of ids) {
+   // 出題のたびに変わる日付・整理事項・解答表に追従する。各入力行がちょうど1回ずつ対象になる。
+   const variants=new Set();
+   for(let i=0;i<350;i++){
+     const q=w.makeQuestion(byId(id)), {steps}=w.buildSheetGuide(q);
+     const wanted=q.sections.flatMap((sec,si)=>sec.rows.map((r,ri)=>r.some(c=>c&&typeof c==='object')?si+'-'+ri:null).filter(Boolean));
+     const seen=new Set(), notes=new Set();
+     for(const step of steps){
+       for(const item of step.previous)assert(seen.has(item),id+' input order');
+       for(const k of step.targets){assert(!seen.has(k));seen.add(k)}
+       for(const n of step.notes){assert(q.notes[n]);notes.add(n)}
+       for(const r of step.given)assert(q.given[0].rows[r],id+' source row');
+       assert(![step.how,step.formula].join('').match(/NaN|undefined|0か月分の利息/));
+     }
+     assert.equal(notes.size,q.notes.length);
+     assert.deepEqual([...seen].sort(),[...wanted].sort(),id);
+     if(q.cat==='final3')variants.add(q.entries.map(e=>e.d[0][0]).join('|'));
+   }
+   if(id==='3-s01'||id==='3-s02')assert.equal(variants.size,35);
+   start(id);
+   assert(!$('.guide-used') && !$('.detail-box') && $('.guide-warning'));
+   change('.guide-word',0);assert(!$('.guide-definition').hidden && !session().guide);
+   click('guideWordClose');assert($('.guide-definition').hidden);
+   const input=$('.answer-area input');input.value='1234';
+   click('guideStart');assert($('.guide-focus .guide-target'));
+   if(id==='3-s02')assert.equal($$('.guide-target .guide-side').length,2);
+   click('guideNext');click('guidePrev');
+   assert.equal(input.value,'1234');
+   const plan=session().guide;
+   for(let i=0;i<plan.steps.length;i++){
+     change('.guide-step',i);
+     const step=plan.steps[i];
+     assert.equal($$('.question > .sheet-sec .guide-look').length,step.given.length);
+     assert.equal($$('.question > .sheet-notes .guide-look').length,step.notes.length);
+     assert.equal($$('.answer-area tr.guide-target:not([hidden])').length,step.targets.length);
+     assert(!$('.guide-tip').textContent.includes('undefined'));
+   }
+   click('guideReview');assert(!$('.answer-area [hidden]'));
+   click('guideFocus');assert($('.guide-focus'));click('guideAll');
+   fill(current());click('submit');
+   const record=stats(id);
+   assert(!session().ok && !session().correct && !record.last && record.c===0 && record.sheet.guided);
+   assert.equal(record.sheet.ok,record.sheet.n);
+   assert(!$('.next-correct') && $('.verdict').textContent.includes('全欄一致'));
+   click('next');assert($('.sheet-summary').textContent.includes('ヒント使用'));
+   click('mistakes');assert(!session().guide);
+   change('.guide-word',1);fill(current());click('submit');
+   assert(session().ok && session().correct===1 && stats(id).last && !stats(id).sheet.guided);
+   assert.equal(stats(id).c,1);assert.equal(stats(id).a,2);
+ }
+ start('3-s03','3-s02');click('guideStart');fill(current(),false);click('submit');
+ assert($('.advice') && $('.feedback.assisted'));click('next');
+ assert(!session().guide && !$('.guide-used'));fill(current());click('submit');
+ assert.equal(session().correct,1);click('next');click('mistakes');
+ assert.deepEqual(Array.from(session().list,q=>q.id),['3-s03']);
+ click('guideStart');click('skip');assert.equal(stats('3-s03').sheet.ok,0);
+ $('#logo').click();click('nav','testSetup');click('startMock');click('jump',16);
+ assert(!$('.guide-tools'));
+ assert.equal(errors.length,0);
+ w.close();
+ console.log('OK: sheet guide references, row coverage, navigation, glossary, scoring, retry and mock isolation');
+}
+
 // 右列がスクロールしても、横向きの試算表はその列の外に置く。
 function checkTrialBalancePanel(){
  const {w,$,$$,assert,fill,session,click}=setup('large');
@@ -627,6 +698,7 @@ checkFloatingAndZero('large');
 checkProblems();
 checkLedger();
 checkTrialBalancePanel();
+checkSheetGuides();
 checkStudy();
 checkDesktop();
 checkReview().catch(error=>{console.error(error);process.exitCode=1;});

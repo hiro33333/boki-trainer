@@ -65,11 +65,11 @@
   const missCount = (st) => recentOf(st).split('').filter((x) => x === '0').length;
   const missRate = (st) => { const h = recentOf(st); return h ? missCount(st) / h.length : 0; };
   const isWeak = (st) => !!st && (st.last === false || missRate(st) >= WEAK_RATE);
-  function recordResult(q, ok, ans) {
+  function recordResult(q, ok, ans, guided = false) {
     data.stats[q.id] = {
       ...progress.record(q.id, ok),
-      sheet: q.type==='sheet' ? sheetScore(q,ans) : undefined,
-      advice: ok ? '' : diagnosis(q,ans),
+      sheet: q.type==='sheet' ? { ...sheetScore(q,ans), guided } : undefined,
+      advice: ok ? '' : guided && check(q,ans) ? '全欄一致。次はヒントなしで解きましょう。' : diagnosis(q,ans),
     };
     saveLocal();
   }
@@ -234,7 +234,7 @@
     return (q.given || []).map(tbl).join('');
   }
   function notesBoxHtml(q) {
-    return q.notes && q.notes.length ? `<div class="sheet-notes"><h4>${esc(q.notesTitle || '決算整理事項')}</h4><ol>${q.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ol></div>` : '';
+    return q.notes && q.notes.length ? `<div class="sheet-notes"><h4>${esc(q.notesTitle || '決算整理事項')}</h4><ol>${q.notes.map((n,i) => `<li value="${i+1}">${esc(n)}</li>`).join('')}</ol></div>` : '';
   }
   // 解答欄。mode: 'input'（入力）/ 'result'（採点結果）
   function sheetHtml(q, ans, mode) {
@@ -255,9 +255,9 @@
       if ('a' in c) return `<td class="num"><input class="amt" data-cell="${k}" inputmode="numeric" autocomplete="off" aria-label="${esc(label)}" value="${esc(v || '')}"></td>`;
       return `<td><select class="acc" data-cell="${k}" aria-label="${esc(label)}"><option value="">（選択）</option>${c.opts.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></td>`;
     };
-    return `<div class="sheet-grid">${q.sections.map((sec) => `<div class="sheet-sec ${sec.wide ? 'wide' : ''}"><h4>${esc(sec.title)}</h4>
+    return `<div class="sheet-grid">${q.sections.map((sec,si) => `<div class="sheet-sec ${sec.wide ? 'wide' : ''}"><h4>${esc(sec.title)}</h4>
         <table class="sheet ${mode}"><thead><tr>${sec.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead>
-        <tbody>${sec.rows.map((r) => `<tr class="${r.total ? 'total' : ''}">${r.map((c,j)=>cell(c,[sec.title,r.find(x=>typeof x==='string' && x),sec.cols[j]].join(' '))).join('')}</tr>`).join('')}</tbody></table></div>`).join('')}</div>`;
+        <tbody>${sec.rows.map((r,ri) => `<tr data-row="${si}-${ri}" class="${r.total ? 'total' : ''}">${r.map((c,j)=>cell(c,[sec.title,r.find(x=>typeof x==='string' && x),sec.cols[j]].join(' '))).join('')}</tr>`).join('')}</tbody></table></div>`).join('')}</div>`;
   }
 
   // ---------- 入力欄 ----------
@@ -357,12 +357,14 @@
     return `<p class="ans-text">${n == null ? esc(ans) : fmt(n)} ${esc(q.unit || '')}</p>`;
   }
 
-  function feedbackHtml(q, ans, ok) {
+  function feedbackHtml(q, ans, ok, guided = false) {
+    const matched = guided && check(q,ans);
     return `
-      <div class="feedback ${ok ? 'ok' : 'ng'}">
-        <div class="verdict">${ok ? '◯ 正解' : isBlank(q,ans) ? '未解答' : q.type==='sheet' ? '表を見直しましょう' : '✕ 不正解'}</div>
-        ${!ok?'<p class="advice">'+esc(diagnosis(q,ans))+'</p>':''}
-        ${q.type === 'sheet' ? sheetFeedback(q, ans) : `${ok ? '' : `<div class="fb-block"><h4>あなたの解答</h4>${userAnswerHtml(q, ans)}</div>`}
+      <div class="feedback ${guided ? 'assisted' : ok ? 'ok' : 'ng'}">
+        <div class="verdict">${guided ? (matched ? 'ヒント使用・全欄一致' : 'ヒント使用・見直しましょう') : ok ? '◯ 正解' : isBlank(q,ans) ? '未解答' : q.type==='sheet' ? '表を見直しましょう' : '✕ 不正解'}</div>
+        ${guided ? '<p class="guide-result">ヒントを使ったので、正解数には含めません。次はヒントなしで解いてみましょう。</p>' : ''}
+        ${!ok && !matched?'<p class="advice">'+esc(diagnosis(q,ans))+'</p>':''}
+        ${q.type === 'sheet' ? sheetFeedback(q, ans, guided) : `${ok ? '' : `<div class="fb-block"><h4>あなたの解答</h4>${userAnswerHtml(q, ans)}</div>`}
         <div class="fb-block"><h4>正解</h4>${correctAnswerHtml(q)}</div>`}
         ${q.type === 'journal' ? `<div class="fb-block"><h4>仕訳の読み方</h4>${whyHtml(q)}</div>` : ''}
         <details class="fb-block exp-box" ${ok && !toolSide() ? '' : 'open'}><summary><h4>解説</h4></summary>${expHtml(q.exp)}</details>
@@ -384,16 +386,16 @@
     return `<div class="exp">${html}</div>`;
   }
 
-  function sheetFeedback(q, ans) {
+  function sheetFeedback(q, ans, guided) {
     const r = sheetScore(q, ans);
-    return `<div class="fb-block"><h4>採点（${r.ok} / ${r.n} 箇所正解）</h4>
+    return `<div class="fb-block"><h4>採点（${r.ok} / ${r.n} 箇所${guided ? '一致' : '正解'}）</h4>
         <p class="muted">${q.id==='3-s02'?'金額と記入する側が両方合えば1箇所正解です。空欄だけでは得点になりません。<br>':''}◯は正解。✕の欄は、上があなたの解答、下が正解です。</p>${sheetHtml(q, ans, 'result')}</div>
       ${q.entries && q.entries.length ? `<div class="fb-block"><h4>${esc(q.entriesTitle || '決算整理仕訳')}</h4>${q.entries.map((e) => `<div class="entry"><p class="entry-t">${esc(e.t)}</p>${entryTable(e.d, e.c)}</div>`).join('')}</div>` : ''}`;
   }
 
-  function questionHead(q, label) {
+  function questionHead(q, label, toolbar = '') {
     return `<div class="q-meta"><span class="tag">${q.grade}級</span><span class="tag">${esc(catName(q.grade, q.cat))}</span><span class="tag type-${q.type}">${typeLabel[q.type]}</span>${label ? `<span class="q-count">${label}</span>` : ''}</div>
-      <div class="q-text">${nl(q.q)}</div>
+      <div class="q-text">${nl(q.q)}</div>${toolbar}
       ${q.type === 'sheet' ? sheetGivenHtml(q) : ''}`;
   }
 
@@ -1080,32 +1082,38 @@
     if (s.idx >= s.list.length) {
       const rate = Math.round((s.correct / s.list.length) * 100);
       const tables = s.list.filter(q=>q.type==='sheet');
+      const guidedCount = tables.filter(q=>data.stats[q.id]?.sheet?.guided).length;
       return `
         <div class="page-head"><h2>${esc(s.title)}　結果</h2></div>
         <div class="card center result-card">
           <div class="big-score">${s.correct} / ${s.list.length}</div>
           <p>正答率 ${rate}%</p>
-          ${tables.length ? `<p class="muted">表はすべての項目が合っていると、1問正解になります。</p>${tables.map(sheetSummary).join('')}` : ''}
+          ${tables.length ? `<p class="muted">表はヒントなしで全欄が合うと、1問正解です。${guidedCount ? `ヒントを使った${guidedCount}問は正解数に含めていません。` : ''}</p>${tables.map(sheetSummary).join('')}` : ''}
           <div class="btn-row"><button class="btn ghost" data-act="nav" data-arg="home">ホームへ</button><button class="btn ghost" data-act="retry">全問もう一度</button>
-          ${s.correct<s.list.length?'<button class="btn" data-act="mistakes">今回の間違いを解き直す</button>':'<button class="btn" data-act="nav" data-arg="cats">次の分野を選ぶ</button>'}</div>
+          ${s.correct<s.list.length?'<button class="btn" data-act="mistakes">正解できなかった問題を解き直す</button>':'<button class="btn" data-act="nav" data-arg="cats">次の分野を選ぶ</button>'}</div>
         </div>`;
     }
     const q = s.list[s.idx];
     const tools = q.type !== 'choice' ? toolsHtml(q, s.answered) : '';
+    const supported = GUIDE_SHEETS.has(q.id);
+    const offer = supported && !s.answered;
     const nextLabel = s.idx + 1 < s.list.length ? '次の問題へ →' : '結果を見る';
     return `
       <div class="page-head"><button class="back" data-act="quit">← やめる</button><h2>${esc(s.title)}</h2></div>
       <div class="progress thin"><div style="width:${(s.idx / s.list.length) * 100}%"></div></div>
       <div class="card question">
-        ${questionHead(q, `${s.idx + 1} / ${s.list.length}`)}
+        ${questionHead(q, `${s.idx + 1} / ${s.list.length}`, supported ? guideToolbar(q, s.answered) : '')}
         ${s.isReview ? weakNoteHtml(q, s.answered) : ''}
-        ${detailHtml(q, s.detailOpen)}
+        ${supported ? '' : detailHtml(q, s.detailOpen)}
+        ${offer ? `<div class="guide-how">${q.given ? guideButton('guideStart','ヒントを見る（正解数に含めない）') : ''}</div>` : ''}
         ${q.cat==='intro' ? `<p class="intro-tip${s.answered?' after-answer':''}">左の借方と右の貸方に、科目を1つずつ選び、同じ金額を入れてみましょう。<br>資産・費用は借方で増え、負債・純資産・収益は貸方で増えます。</p>`:''}
         <div class="answer-area">${inputHtml(q, s.ans, s.answered)}</div>
         ${s.answered ? `<div class="next-slot">${tools}${nextFab('next', nextLabel, s.ok)}</div>
-          ${feedbackHtml(q, s.ans, s.ok)}
+          ${feedbackHtml(q, s.ans, s.ok, !!s.guide)}
           <div class="btn-row next-end"><button type="button" class="btn" data-act="next">${nextLabel}</button></div>`
-          : `${tools}<div class="practice-submit">
+          : `${tools}
+             ${offer ? '<div class="guide-nav"></div><p class="guide-status"></p>' : ''}
+             <div class="practice-submit">
              <p class="hint">「わからない」を押すと解説が開き、不正解として記録されます。</p>
              <div class="btn-row">
                <button class="btn ghost" data-act="skip">わからない</button>
@@ -1144,9 +1152,9 @@
     const st = progress.stats[q.id];
     if (!st) return '';
     const h = recentOf(st), marks = h.split('').map((x) => `<i class="${x === '1' ? 'm-ok' : 'm-ng'}">${x === '1' ? '○' : '×'}</i>`).join('');
-    const base = `これまで${st.a}回中${st.a - st.c}回間違い・直近${h.length}回：${marks}`;
+    const base = `これまで${st.a}回中${st.c}回正解・直近${h.length}回：${marks}`;
     const after = answered ? (isWeak(st) ? '<b class="ng-t">→ 苦手リストに残ります</b>' : '<b class="ok-t">→ 苦手リストから外れました</b>') : '';
-    return `<p class="weak-note">${base} ${after}</p>${!answered && st.sheet ? `<p class="muted">前回は ${st.sheet.ok} / ${st.sheet.n} 箇所正解。${esc(st.advice)}</p>` : ''}`;
+    return `<p class="weak-note">${base} ${after}</p>${!answered && st.sheet ? `<p class="muted">前回は${st.sheet.guided ? 'ヒント使用・' : ''}${st.sheet.ok} / ${st.sheet.n} 箇所一致。${esc(st.advice)}</p>` : ''}`;
   }
 
   function submitPractice(skip) {
@@ -1155,10 +1163,10 @@
     if (!skip && isBlank(q, s.ans)) { ask('解答を入力してください。わからないときは「わからない」を押すと、正解と解説が表示されます。', 'OK', null); return; }
     if (!skip && q.type==='journal' && journalError(s.ans)) { ask(journalError(s.ans),'入力に戻る', null); return; }
     const submitTop = toolSide() ? $app.querySelector('#primary').getBoundingClientRect().top : null;
-    s.ok = check(q, s.ans);
+    s.ok = !s.guide && check(q, s.ans);
     if (s.ok) s.correct++;
     s.answered = true;
-    recordResult(q, s.ok,s.ans);
+    recordResult(q, s.ok, s.ans, !!s.guide);
     render();
     if (!s.ok) showPracticeFeedback();
     else if (submitTop!==null && submitTop>=0 && submitTop<innerHeight) {
@@ -1264,6 +1272,120 @@
           <ul class="detail-points">${cat.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></details>
         </div>
       </details>`;
+  }
+
+  // 総合問題のヒント。入力済みの表は作り直さず、今使う行の表示だけを切り替える。
+  function guideTerms(q) {
+    const extra = q.cat === 'ledger3' ? [
+      ['前期繰越','前の期の終わりに残った金額を、今期の初めに引き継ぐときの摘要です。'],
+      ['次期繰越','今期末の残高を次の期に引き継ぐため、締め切りのときに反対側へ記入する摘要です。'],
+      ['再振替仕訳','前期末に費用の期間を調整した仕訳の借方と貸方を、今期首に入れ替えて記録することです。'],
+      ['締め切り','期末に勘定を区切り、借方と貸方の合計を一致させる作業です。']
+    ] : [];
+    const terms = new Map(termsIn(q).map(({t,d}) => [t,d]));
+    for (const [t,d] of extra) terms.set(t,d);
+    return [...terms].sort(([a],[b]) => (READINGS[a] || a).localeCompare(READINGS[b] || b,'ja'));
+  }
+  function guideToolbar(q, answered) {
+    const items = guideTerms(q);
+    return `<div class="guide-tools">
+      ${answered ? '' : '<button type="button" class="btn small" data-act="guideStart">ヒントで順番に解く</button>'}
+      <select class="guide-word" aria-label="この問題の用語を調べる">
+        <option value="">用語（${items.length}語）を調べる</option>
+        ${items.map(([t],i)=>`<option value="${i}">${esc(t)}</option>`).join('')}
+      </select>
+      <div class="guide-definition" hidden></div>
+      ${answered ? '' : '<small class="guide-warning">ヒントを使うと、全欄が合ってもこの問題は正解数に入りません。用語だけなら成績に影響しません。</small>'}
+    </div>${answered ? '' : '<div class="guide-head" tabindex="-1"></div>'}`;
+  }
+  function guideWord(select) {
+    const box = $app.querySelector('.guide-definition');
+    box.hidden = select.value === '';
+    if (box.hidden) return;
+    const [t,d] = guideTerms(session.list[session.idx])[Number(select.value)];
+    box.innerHTML = `<button type="button" data-act="guideWordClose">閉じる</button><strong>${esc(t)}</strong> ${readingHtml(READINGS[t])}${esc(d)}`;
+  }
+  function guideButton(act, label, primary = false) {
+    return `<button type="button" class="btn small${primary ? '' : ' ghost'}" data-act="${act}">${label}</button>`;
+  }
+  function guidePrevious(q, keys) {
+    if (!keys.length) return '';
+    const values = keys.map(key => {
+      const [si,ri] = key.split('-').map(Number), sec = q.sections[si], row = sec.rows[ri];
+      const tr = $app.querySelector(`.answer-area [data-row="${key}"]`);
+      const label = q.cat === 'ledger3' ? [sec.title, row[0], tr.querySelector('select').value || (ri+1)+'行目'].join(' ')
+        : row.total ? sec.title + 'の合計' : row[0];
+      const input = tr.querySelector('input');
+      const amount = parseNum(input.value);
+      return `<span>${esc(label)} <b>${amount == null ? (input.value ? '入力を確認' : '未記入') : fmt(amount)+'円'}</b></span>`;
+    });
+    return `<div class="guide-previous"><strong>あなたの記入額</strong>${values.join('')}</div>`;
+  }
+  function guideShow(s, index, whole = false) {
+    const q = s.list[s.idx];
+    if (s.answered || s.kind !== 'practice' || !GUIDE_SHEETS.has(q.id)) return;
+    if (!s.guide) s.guide = buildSheetGuide(q);
+    const plan = s.guide, step = plan.steps[index];
+    if (!step) return;
+    plan.index = index;
+    plan.whole = whole;
+    const count = plan.steps.length, last = index === count-1;
+    const card = $app.querySelector('.question'), head = card.querySelector('.guide-head');
+    const goBack = guideButton('guideFocus','手順に戻る');
+    const forward = last ? guideButton('guideReview','全体を見直す',true) : guideButton('guideNext','次の手順へ →',true);
+    card.classList.toggle('guide-focus', !whole);
+    card.classList.add('guide-used');
+    head.innerHTML = `<div class="guide-bar"><strong>ヒント使用中　${index+1} / ${count}</strong>
+      ${whole ? goBack : guideButton('guideAll','全体を見る')}</div>
+      ${whole ? '' : `<div class="guide-route">${esc(plan.route)}</div>
+      <select class="guide-step" aria-label="解き方の手順を選ぶ">${plan.steps.map((p,i)=>`<option value="${i}" ${i===index?'selected':''}>${i+1}. ${esc(p.title)}</option>`).join('')}</select>
+      <div class="guide-meter"><span style="width:${(index+1)*100/count}%"></span></div>`}`;
+    const label = q.notesTitle || '整理事項';
+    const refs = step.notes.map(i => label + (i+1)).join('・');
+    card.querySelector('.guide-how').innerHTML = whole ? goBack : `<div class="guide-tip">
+      <strong>${refs ? esc(refs)+'を使う' : 'ここでの考え方'}</strong><p>${esc(step.how)}</p>
+      ${step.formula ? `<div class="guide-formula">${esc(step.formula)}</div>` : ''}
+      ${guidePrevious(q,step.previous)}
+      </div><div class="guide-write">★ ${q.id==='3-s02' && !last ? '赤枠の側に記入し、反対側は空欄にします' : '赤枠の行に記入します'}</div>`;
+    // 本文と、左右に開いた資料の同じ行に印を付ける。
+    card.querySelectorAll('.sheet.given tbody, .sheet-notes ol').forEach(box=>{
+      const active = box.tagName === 'OL' ? step.notes : step.given;
+      [...box.children].forEach((el,i)=>el.classList.toggle('guide-look',active.includes(i)));
+    });
+    card.querySelectorAll('.answer-area [data-row]').forEach(tr=>{
+      const target = step.targets.includes(tr.dataset.row);
+      tr.classList.toggle('guide-target',target);
+      tr.hidden = !(whole || target || step.showAllRows || Number(tr.dataset.row.split('-')[0]) === step.showSection);
+      if (q.id === '3-s02' && !tr.classList.contains('total')) {
+        const side = CLOSING_CREDIT.includes(tr.cells[1].textContent) ? 2 : 0;
+        tr.cells[side].classList.toggle('guide-side',target);
+      }
+    });
+    card.querySelectorAll('.answer-area .sheet-sec').forEach(sec=>{
+      sec.hidden = !sec.querySelector('tbody tr:not([hidden])');
+    });
+    card.querySelector('.guide-nav').innerHTML = whole ? goBack :
+      (index ? guideButton('guidePrev','← 前へ') : '') + forward;
+    card.querySelector('#primary').textContent = '問題全体を採点する';
+    card.querySelector('.guide-status').textContent = 'ヒント使用済み。この問題は正解数に入りません。';
+    calcTarget = null;
+    head.focus({preventScroll:true});
+    head.scrollIntoView({block:'start'});
+    guideScrollRefs();
+  }
+  function guideScrollRefs() {
+    if (!session?.guide || session.answered) return;
+    $app.querySelectorAll('#tools .ref-tool').forEach(panel=>{
+      const marks = panel.querySelectorAll('.guide-look'), mark = marks[0];
+      if (!mark || !mark.getClientRects().length) return;
+      const body = panel.querySelector('.ref-body');
+      const scroller = panel.matches('.float,.slot-l') ? body : panel;
+      const top = panel.querySelector('.tool-head').getBoundingClientRect().bottom;
+      const rect = mark.getBoundingClientRect();
+      if (rect.top < top || marks[marks.length-1].getBoundingClientRect().bottom > scroller.getBoundingClientRect().bottom) {
+        scroller.scrollTop += rect.top - top - 10;
+      }
+    });
   }
 
   // ---------- ヒント（ヒントあり模擬テスト用） ----------
@@ -1386,6 +1508,7 @@
       const col = el.parentElement, top = el.offsetTop;
       col.scrollTop = Math.min(top, Math.max(col.scrollTop, top + el.offsetHeight - col.clientHeight));
     }
+    if (st[name] && el) guideScrollRefs();
     const w = t && toolEl(t, name);
     if (w && (w.classList.contains('float') || w.classList.contains('slot-l'))) w.style.zIndex = ++floatZ; // 開いたウィンドウをいちばん手前に
   }
@@ -2034,7 +2157,7 @@
   // ---------- 成績 ----------
   function sheetSummary(q) {
     const r = data.stats[q.id].sheet;
-    return `<div class="sheet-summary"><b>${esc(q.topic || catName(q.grade,q.cat))}　${r.ok} / ${r.n}箇所正解</b>
+    return `<div class="sheet-summary"><b>${esc(q.topic || catName(q.grade,q.cat))}　${r.guided ? 'ヒント使用・' : ''}${r.ok} / ${r.n}箇所${r.guided ? '一致' : '正解'}</b>
       <button class="btn ghost small" data-act="one" data-arg="${q.id}">解き直す</button>
       ${r.missed.length ? `<p class="muted">見直す項目　${esc(r.missed.join('、'))}</p>` : ''}</div>`;
   }
@@ -2128,6 +2251,11 @@
     if (e.target.id === 'word-search') $app.querySelector('#word-list').innerHTML=wordList(e.target.value);
     if (e.target.closest('#je')) updateTotals();
     if (e.target.id === 'memo-text') memo.text = e.target.value;
+  });
+
+  $app.addEventListener('change', (e) => {
+    if (e.target.matches('.guide-word')) guideWord(e.target);
+    if (e.target.matches('.guide-step')) guideShow(session, Number(e.target.value));
   });
 
   // ヒントをたたんだ・ひらいた状態を覚えておく（問題を移動して戻っても保つ）
@@ -2243,9 +2371,21 @@
       case 'tnext': if (tut && tutStepDone(tut.step) && tut.step < tut.t.steps.length - 1) { tut.step++; render(); window.scrollTo(0, 0); } break;
       case 'tprev': if (tut && tut.step > 0) { tut.step--; render(); window.scrollTo(0, 0); } break;
       case 'explanation': showPracticeFeedback(); break;
+      case 'guideWordClose': {
+        const select = $app.querySelector('.guide-word');
+        select.value = ''; guideWord(select); select.focus(); break;
+      }
+      case 'guideStart': guideShow(session, 0); break;
+      case 'guidePrev': guideShow(session, session.guide.index - 1); break;
+      case 'guideNext': guideShow(session, session.guide.index + 1); break;
+      case 'guideFocus': guideShow(session, session.guide.index); break;
+      case 'guideAll': guideShow(session, session.guide.index, true); break;
+      case 'guideReview':
+        guideShow(session, session.guide.index, true);
+        $app.querySelector('.answer-area').scrollIntoView({block:'start'}); break;
       case 'submit': submitPractice(false); break;
       case 'skip': submitPractice(true); break;
-      case 'next': Object.assign(session, { idx: session.idx + 1, ans: null, answered: false, ok: false, detailOpen: false }); render(); window.scrollTo(0, 0); break;
+      case 'next': Object.assign(session, { idx: session.idx + 1, ans: null, answered: false, ok: false, guide: null, detailOpen: false }); render(); window.scrollTo(0, 0); break;
       case 'mistakes': {
         const wrong=session.list.filter((q,i)=>session.results ? !session.results[i] : data.stats[q.id]?.last===false);
         startPractice(wrong,'今回の解き直し',false);break;
@@ -2310,6 +2450,9 @@
     if (document.getElementById('modal')) { if (e.key === 'Escape') closeModal(false); return; }
     if (e.key !== 'Enter' || (state.view !== 'practice' && state.view !== 'tutorial') || e.isComposing) return;
     if (e.target.closest('summary') || e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON' || e.target.tagName === 'TEXTAREA' || e.target.closest('#tools')) return;
+    if (state.view==='practice' && !session.answered && session.guide && !session.guide.whole && e.target.closest('.answer-area')) {
+      e.preventDefault(); e.target.blur(); return;
+    }
     const btn = document.getElementById('primary');
     if (btn) { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); btn.click(); }
   });
