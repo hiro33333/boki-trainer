@@ -479,15 +479,32 @@ table.sheet td.new, table.sheet tr.new td, .tut-fig .new { background: #fff6d1; 
 .fab.fab-sm { padding: 0; font-size: 12.5px; letter-spacing: -.03em; white-space: nowrap; }
 .fab[aria-expanded="true"] { background: #5b3a99; border-color: #5b3a99; color: #fff; }
 main.inner:has(.tools) { padding-bottom: 90px; }
-/* スマホ：解答後の「次の問題へ」を右下の［メモ］［電卓］の上に浮かせる（選択問題は電卓がないので単独で右下） */
-.next-fab { box-shadow: 0 4px 14px rgba(15, 23, 35, .25); white-space: nowrap; }
-.next-float { position: fixed; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 30; }
-.tools.kb .next-fab { display: none; }
+/* 採点後、解説の長さや道具パネルのスクロール位置によらず進める。 */
+.next-float {
+  position: fixed; right: max(12px,env(safe-area-inset-right,0px));
+  bottom: calc(12px + env(safe-area-inset-bottom,0px)); z-index: 32;
+  display: flex; align-items: center; gap: 6px; padding: 5px;
+  max-width: calc(100vw - 24px); background: var(--card);
+  border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: 0 4px 18px rgba(12,46,45,.22);
+}
+.next-correct { font-size: 14px; font-weight: 700; color: var(--ok); margin-inline: 6px; white-space: nowrap; }
+.next-float .next-fab { min-height: 44px; padding: 9px 15px; white-space: nowrap; }
+.next-review {
+  min-height: 44px; min-width: 44px; border: 0; border-radius: 8px; background: none;
+  font: inherit; font-size: 14px; color: var(--primary); text-decoration: underline;
+  text-underline-offset: 3px; cursor: pointer;
+}
+.next-review:hover { background: var(--primary-l); }
+main.inner:has(.next-float) { padding-bottom: calc(84px + env(safe-area-inset-bottom,0px)); }
 @media (max-width: 640px), (max-height: 559px) {
-  .tools:has(.next-fab) .tool { max-height: calc(100vh - 170px); }
-  .tools:has(.next-fab) .ref-tool { max-height: calc(100vh - 190px); max-height: calc(100dvh - 190px); }
-  main.inner:has(.next-fab) { padding-bottom: 150px; }
-  main.inner:has(.next-float) { padding-bottom: 80px; }
+  /* 電卓・メモのボタンと、開いた道具の間に置く。 */
+  .tools + .next-float { bottom: calc(78px + env(safe-area-inset-bottom,0px)); }
+  .tools:has(+ .next-float) .fab-row { margin-top: 64px; }
+  .tools:has(+ .next-float) .tool { max-height: calc(100vh - 170px); }
+  .tools:has(+ .next-float) .ref-tool { max-height: calc(100vh - 190px); max-height: calc(100dvh - 190px); }
+  .tools.kb + .next-float { display: none; }
+  main.inner:has(.tools + .next-float) { padding-bottom: calc(154px + env(safe-area-inset-bottom,0px)); }
 }
 
 /* 電卓 */
@@ -562,7 +579,10 @@ main.inner:has(.tools) { padding-bottom: 90px; }
     left: auto; bottom: auto; top: 72px; right: 16px; width: var(--col-w); align-items: stretch; gap: 10px;
     max-height: calc(100vh - 88px); overflow-y: auto; overscroll-behavior: contain;
   }
-  .fab-row, .next-fab, .next-float { display: none; }
+  .fab-row { display: none; }
+  /* 右の列が開いている場合は、問題と同じ列の右下に置く。 */
+  .tools.any-on + .next-float { right: calc(var(--col-w) + 32px); }
+  .tools:not(.any-on) + .next-float { right: 88px; }
   /* 試算表・整理事項：メモの下。開くと中でスクロール（電卓が押し出されないよう高さを抑える） */
   .tools .nm-long { display: none; }
   .tools .nm-short { display: inline; }
@@ -599,7 +619,7 @@ main.inner:has(.tools) { padding-bottom: 90px; }
   .tools.memo-on .memo-tool { flex: 1 1 auto; min-height: 240px; display: flex; flex-direction: column; }
   .tools.memo-on .memo-tool .tool-body { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
   .memo-canvas, .memo-text { flex: 1 1 auto; height: auto; min-height: 140px; resize: none; }
-  main.inner:has(.tools) { padding-bottom: 0; }
+  main.inner:has(.tools):not(:has(.next-float)) { padding-bottom: 0; }
   main.inner:has(.tools.any-on), body:has(.tools.any-on) .site-footer { margin-right: max(calc(var(--col-w) + 32px), calc((100% - 860px) / 2)); }
 }
 /* iPad（タッチ操作の画面）：画面幅に余裕があるほど電卓・メモを広げる（左の余白を詰める）

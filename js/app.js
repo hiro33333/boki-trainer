@@ -135,11 +135,15 @@
     return ka.length === kb.length && ka.every((k) => b[k] === a[k]);
   }
 
+  // 科目のない0円の行は、未使用の行として採点・解答数・見直しから除く。
+  function unusedJournalLine({a,m}) {
+    return !a && (String(m ?? '').trim() === '' || parseNum(m) === 0);
+  }
   function journalError(ans) {
     for (const [side,label] of [['d','借方'],['c','貸方']]) {
       const accs=new Set();
       for (const [i,line] of ans[side].entries()) {
-        if (!line.a && !line.m) continue;
+        if (unusedJournalLine(line)) continue;
         if (!line.a) return `${label}の${i+1}行目に金額があります。科目を選んでください。`;
         if (!(parseNum(line.m)>0 && Number.isSafeInteger(parseNum(line.m)))) return `${label}の「${line.a}」に1円以上の整数を入力してください。`;
         if (accs.has(line.a)) return `${label}の「${line.a}」が重複しています。金額を合計して1行にまとめてください。`;
@@ -184,7 +188,7 @@
   }
   function isBlank(q, ans) {
     if (ans == null) return true;
-    if (q.type === 'journal') return !ans.d.concat(ans.c).some((l) => l.a || l.m);
+    if (q.type === 'journal') return ans.d.concat(ans.c).every(unusedJournalLine);
     if (q.type === 'number') return String(ans).trim() === '';
     if (q.type === 'sheet') return !ans.some((v) => String(v || '').trim() !== '');
     return false;
@@ -298,7 +302,7 @@
       return `
         <div class="jx" id="je">${side('d', '借方')}${side('c', '貸方')}</div>
         <p class="je-msg" id="je-msg" hidden>借方と貸方の合計が一致していません。</p>
-        <p class="hint">科目を選び、金額を円で入力します。同じ側の同じ科目は1行にまとめ、使わない行は空欄にします。</p>`;
+        <p class="hint">科目を選び、金額を円で入力します。同じ側の同じ科目は1行にまとめます。使わない行は科目を選ばず、金額を空欄か0円にします。</p>`;
     }
     if (q.type === 'choice') {
       return `<div class="options">${q.options.map((o, i) => `
@@ -344,7 +348,7 @@
   function userAnswerHtml(q, ans) {
     if (isBlank(q, ans)) return '<p class="muted">（未解答）</p>';
     if (q.type === 'journal') {
-      const pick = (lines) => lines.filter((l) => l.a || l.m).map((l) => [l.a || '—', parseNum(l.m) || 0]);
+      const pick = (lines) => lines.filter(l => !unusedJournalLine(l)).map((l) => [l.a || '—', parseNum(l.m) || 0]);
       const d = pick(ans.d), c = pick(ans.c);
       return entryTable(d, c);
     }
@@ -793,10 +797,14 @@
     local.set(KEYS.resume, resume);
     const qs = (st.qs || []).map((q, i) => tutQHtml(q, tut.res[si][i], i === qi)).join('');
     const back = '<button class="btn ghost" data-act="tprev"' + (si ? '' : ' disabled') + '>← 前へ</button>';
+    const passed = tut.res[si].length > 0 && tut.res[si].every(r => r.ok);
+    const advance = done ? (last
+      ? nextFab('guided','練習問題に進む →',passed,t.id)
+      : nextFab('tnext','次のステップへ →',passed)) : '';
     const nav = `<div class="btn-row center">${back}
-      ${last ? `<button class="btn ghost" data-act="restart" data-arg="${t.id}">最初から</button>
-      ${done ? `<button class="btn" data-act="guided" data-arg="${t.id}">練習問題に進む →</button>` : ''}`
-      : `<button class="btn" data-act="tnext" id="primary" ${done ? '' : 'disabled'}>次へ →</button>`}</div>`;
+      ${last ? `<button class="btn ghost" data-act="restart" data-arg="${t.id}">最初から</button>`
+        : done ? '' : '<button class="btn" data-act="tnext" disabled>次へ →</button>'}
+      </div>${advance}`;
     return `
       <div class="page-head"><button class="back" data-act="nav" data-arg="cats">← 分野一覧</button><h2>${esc(t.title)}</h2></div>
       <div class="progress thin"><div style="width:${((si + (done ? 1 : 0)) / n) * 100}%"></div></div>
@@ -814,10 +822,10 @@
         ${nav}
       </div>`;
   }
-  // 答えた後：次の問い（なければ［次へ］）が見えるようにする。PC・iPad では金額の入力欄にカーソルを置く
+  // 同じステップに続きがあるときだけ、次の問いを表示範囲に入れる。
   function tutAfterAnswer() {
     render();
-    const box = $app.querySelector('.tq.cur') || $app.querySelector('.tut-next-note') || $app.querySelector('.tq.done:last-child');
+    const box = $app.querySelector('.tq.cur');
     if (box) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     const inp = $app.querySelector('#tnum');
     if (inp && toolSide()) inp.focus({ preventScroll: true });
@@ -868,19 +876,23 @@
         ${detailHtml(q, s.detailOpen)}
         ${q.cat==='intro' && !s.answered ? '<p class="intro-tip">左の借方と右の貸方に、科目を1つずつ選び、同じ金額を入れてみましょう。<br>資産・費用は借方で増え、負債・純資産・収益は貸方で増えます。</p>':''}
         <div class="answer-area">${inputHtml(q, s.ans, s.answered)}</div>
-        ${q.type !== 'choice' ? toolsHtml(q, s.answered, s.answered && nextFab(s)) : s.answered ? `<div class="next-float">${nextFab(s)}</div>` : ''}
-        ${s.answered ? feedbackHtml(q, s.ans, s.ok) : '<p class="hint">「わからない」を押すと解説が開き、不正解として記録されます。</p>'}
-        <div class="btn-row">
-          ${s.answered
-            ? `<button class="btn" data-act="next" id="primary">${s.idx + 1 < s.list.length ? '次の問題へ →' : '結果を見る'}</button>`
-            : `<button class="btn ghost" data-act="skip">わからない</button><button class="btn" data-act="submit" id="primary">解答する</button>`}
-        </div>
+        ${q.type !== 'choice' ? toolsHtml(q, s.answered) : ''}
+        ${s.answered ? nextFab('next', s.idx + 1 < s.list.length ? '次の問題へ →' : '結果を見る', s.ok) + feedbackHtml(q, s.ans, s.ok)
+          : `<p class="hint">「わからない」を押すと解説が開き、不正解として記録されます。</p>
+             <div class="btn-row">
+               <button class="btn ghost" data-act="skip">わからない</button>
+               <button class="btn" data-act="submit" id="primary">解答する</button>
+             </div>`}
       </div>`;
   }
 
-  // スマホ：解答後、右下の［メモ］［電卓］の上に出す「次の問題へ」（iPad・PCではCSSで隠す）
-  function nextFab(s) {
-    return `<button type="button" class="btn next-fab" data-act="next">${s.idx + 1 < s.list.length ? '次の問題へ →' : '結果を見る'}</button>`;
+  // 道具のスクロール領域の外に置く。Enterでも同じボタンを使う。
+  function nextFab(action, label, correct, arg) {
+    return `<div class="next-float">
+      ${correct ? '<span class="next-correct" role="status">✓ 正解</span>' : ''}
+      ${correct && action==='next' ? '<button type="button" class="next-review" data-act="explanation">解説</button>' : ''}
+      <button type="button" id="primary" class="btn next-fab" data-act="${action}"${arg ? ` data-arg="${esc(arg)}"` : ''}>${esc(label)}</button>
+    </div>`;
   }
 
   // 苦手を復習：この問題のこれまでの記録と、解答後に一覧に残るかどうか
@@ -903,8 +915,14 @@
     s.answered = true;
     recordResult(q, s.ok,s.ans);
     render();
-    const fb = $app.querySelector('.feedback');
-    if (fb) fb.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!s.ok) showPracticeFeedback();
+  }
+
+  function showPracticeFeedback() {
+    const feedback = $app.querySelector('.feedback');
+    if (!feedback) return;
+    feedback.querySelector('.exp-box').open = true;
+    feedback.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   // ---------- 詳細解説（分野別学習・苦手復習の問題文の下） ----------
@@ -1512,7 +1530,7 @@
         ${rsHtml()}
       </section>`;
   }
-  function toolsHtml(q, locked, next) {
+  function toolsHtml(q, locked) {
     if (q !== toolsQ) {
       toolsQ = q;
       const has = refParts(q).map((p) => p.key);
@@ -1528,7 +1546,6 @@
         ${memoHtml()}
         ${refs.map(refHtml).join('')}
         <button type="button" class="tools-reset" data-tools-reset>配置を元に戻す</button>
-        ${next || ''}
         <div class="fab-row">
           ${refs.map((p) => `<button type="button" class="fab${p.fab.length >= 4 ? ' fab-sm' : ''}" data-tool="${p.key}" aria-label="${esc(p.name)}">${esc(p.fab)}</button>`).join('')}
           <button type="button" class="fab" data-tool="memo" aria-label="メモ">メモ</button>
@@ -1906,6 +1923,7 @@
       }
       case 'tnext': if (tut && tutStepDone(tut.step) && tut.step < tut.t.steps.length - 1) { tut.step++; render(); window.scrollTo(0, 0); } break;
       case 'tprev': if (tut && tut.step > 0) { tut.step--; render(); window.scrollTo(0, 0); } break;
+      case 'explanation': showPracticeFeedback(); break;
       case 'submit': submitPractice(false); break;
       case 'skip': submitPractice(true); break;
       case 'next': Object.assign(session, { idx: session.idx + 1, ans: null, answered: false, ok: false, detailOpen: false }); render(); window.scrollTo(0, 0); break;

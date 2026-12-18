@@ -12,7 +12,7 @@ const errors=[];w.addEventListener("error",e=>{errors.push(e.error);console.erro
 w.matchMedia=q=>({matches:viewport==='small'?q.includes('max-width: 640px'):viewport==='large' && (q.includes('min-width') || q.includes('landscape')),addEventListener(){}});w.scrollTo=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};w.HTMLElement.prototype.getContext=()=>null;
 w.localStorage.setItem("boki.stats",'{"test":"intact"}');
 const code=$$('script[src]').map(s=>fs.readFileSync(s.getAttribute('src').split('?')[0],'utf8')).join('\n');
-w.eval(code.replace('window.__boki =','Object.assign(window,{READINGS,accountTerm,check,termsIn,gradeSummary,sheetScore,makeQuestion,finishTest,tickTimer,startPractice,getTut:()=>tut,QUESTIONS,TUTORIALS,CATEGORIES,GLOSSARY});window.__boki ='));
+w.eval(code.replace('window.__boki =','Object.assign(window,{READINGS,accountTerm,check,isBlank,userAnswerHtml,termsIn,gradeSummary,sheetScore,makeQuestion,finishTest,tickTimer,startPractice,getTut:()=>tut,QUESTIONS,TUTORIALS,CATEGORIES,GLOSSARY});window.__boki ='));
 const click=(act,arg)=>{const sel='[data-act="'+act+'"]'+(arg==null?'':'[data-arg="'+arg+'"]');const el=$(sel); assert.ok(el,'missing '+sel+' in '+$('#app').textContent.trim().slice(0,160));assert(!el.disabled,'disabled '+sel);el.click();assert.equal(errors.length,0)};
 const answer=(q)=>q.type==='choice'?q.answer:q.type==='number'?String(q.answer):q.type==='journal'?{d:q.debit.map(([a,m])=>({a,m:String(m)})),c:q.credit.map(([a,m])=>({a,m:String(m)}))}:q.sections.flatMap(sec=>sec.rows.flat()).filter(c=>c&&typeof c==='object').map(c=>c.s??(c.a===0?'':String(c.a)));
 function fill(q, correct=true) {
@@ -130,6 +130,9 @@ for(const t of w.TUTORIALS){
    }
    if(t.id==='guide-intro' && i===5) assert.equal($('.intro-entry .new').textContent,'売掛金');
    if(t.id==='guide-intro' && i===6) assert.equal($('.intro-entry tfoot .new').textContent,'1,000');
+   const floating = $('.next-float .next-fab');
+   assert(floating, 'lesson advance '+t.id);
+   assert.equal(floating.dataset.act, i<t.steps.length-1 ? 'tnext':'guided');
    if(i<t.steps.length-1)click('tnext')
  }
  assert($('[data-act=guided]'));click('guided');assert(session().list.every(q=>q.grade===t.grade));assert(session().list.some(q=>q.cat===t.cat));
@@ -183,6 +186,95 @@ assert.equal(w.localStorage.getItem('boki.stats'),'{"test":"intact"}');assert.eq
 w.close();
 }
 
+// 画面幅などの条件でボタンを再び隠してしまわないよう、スタイル定義も調べる。
+function checkFloatingStyles(){
+ const {w,doc,$$,assert}=setup();
+ for(const link of $$('link[rel=stylesheet]')){
+   const style=doc.createElement('style');
+   style.textContent=require('node:fs').readFileSync(link.getAttribute('href').split('?')[0],'utf8');
+   doc.head.append(style);
+ }
+ let fixed=false;
+ function inspect(sheet){
+   for(const rule of sheet.cssRules){
+     if (rule.cssRules) inspect(rule);
+     if (!rule.selectorText) continue;
+     if (rule.selectorText==='.next-float' && rule.style.position==='fixed') fixed=true;
+     if (rule.style.display==='none' && /\.next-(fab|float)\b/.test(rule.selectorText)) {
+       assert.equal(rule.selectorText,'.tools.kb + .next-float');
+     }
+   }
+ }
+ for (const sheet of doc.styleSheets) inspect(sheet);
+ assert(fixed);
+ w.close();
+}
+function checkFloatingAndZero(viewport){
+ const {w,$,$$,click,fill,session,answer,assert}=setup(viewport);
+ const scrolls=[];
+ w.HTMLElement.prototype.scrollIntoView=function(){scrolls.push(this)};
+ const q=w.QUESTIONS.find(q=>q.id==='basic-sale');
+ const choice=w.QUESTIONS.find(q=>q.type==='choice');
+ const start=()=>w.startPractice([q,choice],'練習',false,{order:'guided'});
+ for (const zero of ['0','０','0円','０．０','￥0','00']) {
+   start();
+   assert(!$('.next-float'));
+   const current=session().list[0];
+   fill(current);
+   for(const side of ['d','c']){
+     click('addrow',side);
+     $$('.je-'+side+' input').at(-1).value=zero;
+   }
+   const onlyZero={d:[{a:'',m:zero}],c:[{a:'',m:zero}]};
+   assert(w.isBlank(current,onlyZero));
+   scrolls.length=0;
+   click('submit');
+   assert(!$('#modal') && session().ok);
+   assert.equal(scrolls.length,0);
+   assert.equal($$('.next-fab').length,1);
+   assert($('.tools + .next-float .next-correct'));
+   assert($('.next-fab').textContent.includes('次の問題へ'));
+   assert(!w.userAnswerHtml(current,session().ans).includes('—'));
+   click('explanation');
+   assert($('.feedback .exp-box').open && scrolls.at(-1)===$('.feedback'));
+   click('next');
+   assert.equal(session().idx,1);
+   assert(!$('.next-float'));
+   fill(session().list[1]);
+   click('submit');
+   assert.equal($('.next-fab').textContent,'結果を見る');
+   assert(!$('.tools'));
+   click('next');
+   assert($('.result-card') && !$('.next-float'));
+ }
+ start();
+ fill(session().list[0]);
+ $('.je-d input').value='0';
+ click('submit');
+ assert($('#modal').textContent.includes('1円以上'));
+ assert(!session().answered && !$('.next-float'));
+ $('#modal [data-m="1"]').click();
+ start();
+ click('skip');
+ assert($('.next-float') && !$('.next-correct'));
+ assert(scrolls.at(-1)===$('.feedback'));
+ $('#logo').click();click('nav','testSetup');click('startMock');
+ assert(!$('.next-fab'));
+ const first=session().list[0];
+ $('.je-d input').value='０';
+ $('.je-d input').dispatchEvent(new w.Event('input',{bubbles:true}));
+ assert(w.isBlank(first,session().answers[0]));
+ assert(!$('.qnav .cur').classList.contains('done'));
+ fill(first);
+ click('addrow','c');
+ $$('.je-c input').at(-1).value='0円';
+ click('testNext');
+ assert(w.check(first,session().answers[0]));
+ assert(!$('.next-float'));
+ w.close();
+ console.log('OK: floating button, explanation, scrolling, unused zeros, selected zero, test',viewport);
+}
+
 function checkDesktop(){
  const {w,$,assert,fill,session,click}=setup('large');
 for(let grade of [3,2]){
@@ -213,6 +305,9 @@ console.log('OK: resume, duplicate, skip, reverse, redo, partial, submit, reset.
 
 }
 
+checkFloatingStyles();
+checkFloatingAndZero('small');
+checkFloatingAndZero('large');
 checkProblems();
 checkStudy();
 checkDesktop();
