@@ -104,10 +104,32 @@ for(const t of w.TUTORIALS){
  home(t.grade);click('tut',t.id);
  for(let i=0;i<t.steps.length;i++){
    const step=w.getTut().t.steps[i];
+   if (t.id==='guide-intro') {
+     if (i===1 || i===3) {
+       assert.deepEqual($$('.intro-balance tbody strong').map(n=>n.textContent),['2,000円','800円','1,200円']);
+       assert.deepEqual($$('.intro-balance tfoot td').map(n=>n.textContent),['合計 2,000円','合計 2,000円']);
+     }
+     if(i>=3) for (const table of $$('.intro-entry')) {
+       const [left,right]=table.querySelectorAll('th');
+       assert.match(left.textContent,/左.*借方.*かりかた/);
+       assert.match(right.textContent,/右.*貸方.*かしかた/);
+     }
+     if(i===3) {
+       assert($('.intro-balance').compareDocumentPosition($('.intro-entry')) & w.Node.DOCUMENT_POSITION_FOLLOWING);
+       assert.deepEqual($$('.intro-post b').map(n=>n.textContent),['現金','借入金']);
+       assert.deepEqual($$('.intro-post strong').map(n=>n.textContent),['800円','800円']);
+       assert.deepEqual($$('.intro-sides button').map(n=>n.textContent),['借方（左）','貸方（右）']);
+       assert.equal(step.qs[0].a,0);
+     }
+     if(i===4) assert.deepEqual($$('.intro-post b').map(n=>n.textContent),['現金','売上']);
+     if(i===5 || i===6) assert.equal($('.intro-entry .tut-blank').textContent,'？');
+   }
    for(const x of step.qs){
      if(x.o){let bad=(x.a+1)%x.o.length;click('tans',bad);assert($('.tq-ng'));click('tans',x.a);}
      else{$('#tnum').value=String(x.n);click('tnum')}
    }
+   if(t.id==='guide-intro' && i===5) assert.equal($('.intro-entry .new').textContent,'売掛金');
+   if(t.id==='guide-intro' && i===6) assert.equal($('.intro-entry tfoot .new').textContent,'1,000');
    if(i<t.steps.length-1)click('tnext')
  }
  assert($('[data-act=guided]'));click('guided');assert(session().list.every(q=>q.grade===t.grade));assert(session().list.some(q=>q.cat===t.cat));

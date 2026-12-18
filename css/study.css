@@ -114,6 +114,39 @@ div.seg {flex-wrap:wrap}
 .term-group .definition[open]>summary::after {content:"−"}
 .term-group .definition[open] {width:100%}
 .term-group .definition p {margin:0;padding:0 12px 10px;line-height:1.8;color:var(--text)}
+/* 入門編。スマートフォンでも借方と貸方を同じ行に保つ。 */
+.intro-fig p {line-height:1.8;margin:12px 0}
+.intro-table {
+  width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;
+  margin:16px 0 12px;font-size:15px;line-height:1.5;font-variant-numeric:tabular-nums;
+  border:1px solid #b8d2cc;border-radius:12px;overflow:hidden;
+}
+.intro-table caption {font-weight:700;text-align:left;padding-bottom:7px;color:var(--primary-d)}
+.intro-table th,.intro-table td {width:50%;text-align:center;padding:9px 12px;vertical-align:middle}
+.intro-table th {background:#dcf1e9;color:#104f45}
+.intro-table th+th {background:#e5edfb;color:#27466c}
+.intro-table td {border-top:1px solid #d1e3df;background:white}
+.intro-table th+th,.intro-table td+td,.intro-balance tbody tr+tr td {border-left:2px solid #b8d2cc}
+.intro-table small,.intro-balance span {display:block;font-size:14px;font-weight:500}
+.intro-table strong,.intro-table b {white-space:nowrap}
+.intro-table tfoot td {background:#f3f8f6;font-size:14px;font-weight:700}
+.intro-balance tbody b {color:var(--primary)}
+.intro-balance tbody td:last-child b {color:#27466c}
+.intro-balance tbody span,.intro-entry td small {color:#49655f}
+.intro-entry tbody td {vertical-align:top}
+.intro-post>div {display:flex;justify-content:center;align-items:baseline;gap:0 12px;flex-wrap:wrap}
+.intro-post+.intro-post {border-top:1px dashed #c9d9d5;margin-top:8px;padding-top:8px}
+.intro-table .new,.intro-table .tut-blank {display:inline-block;padding:0 6px;border-radius:4px}
+.intro-table .new {background:#fff0b9}
+.tq-opts.intro-sides {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.intro-sides .tq-opt {padding:12px 4px;text-align:center}
+@media (max-width:520px) {
+  .intro-table {font-size:14px}
+  .intro-table th,.intro-table td {padding:7px 4px}
+  .intro-table th {text-wrap:balance}
+  .intro-table small,.intro-balance span,.intro-table tfoot td {font-size:13px}
+  .intro-post>div {flex-direction:column;align-items:center}
+}
 .intro-tip {font-size:14px;color:#435e5a;margin:0 0 12px}
 .specific-sheets {margin:8px 0 14px;display:grid;justify-items:start;gap:4px}
 .specific-sheets .link {font-size:14px;padding:4px 0;color:var(--primary);text-align:left;text-underline-offset:3px}

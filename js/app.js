@@ -545,7 +545,8 @@
     if (!source) return;
     // 出題のたびに並べ替え、同じ回の再描画中は位置を変えない。
     const t = { ...source, steps: source.steps.map(st => ({ ...st, qs: (st.qs || []).map(q => {
-      if (!q.o) return q;
+      // 左右そのものを尋ねるときは、見本と同じ位置にボタンを置く。
+      if (!q.o || q.sides) return q;
       const order = shuffle(q.o.map((_, i) => i));
       return { ...q, o: order.map(i => q.o[i]), a: order.indexOf(q.a) };
     }) })) };
@@ -600,10 +601,48 @@
     return `<div class="sheet-sec t-wrap"><h4 class="t-name">${esc(it.name)}</h4><table class="sheet t-acct"><colgroup>${'<col class="c-dt"><col class="c-s"><col class="c-m">'.repeat(2)}</colgroup>
         <thead><tr><th colspan="3">借方</th><th colspan="3" data-mid>貸方</th></tr></thead><tbody>${body}</tbody></table></div>`;
   }
+  // 入門編は貸借対照表と仕訳を並べて見比べられるようにする。
+  function introFigHtml(f, st) {
+    const text = s => s ? `<p>${esc(s)}</p>` : '';
+    const amount = v => tutFigVal(v, st, '円');
+    const balance = ({owner,loan}) => {
+      const total = amount(owner+loan);
+      return `<table class="intro-table intro-balance">
+        <caption>貸借対照表（たいしゃくたいしょうひょう）の見本</caption>
+        <thead><tr><th scope="col">左　何を持っている？</th><th scope="col">右　どう用意した？</th></tr></thead>
+        <tbody>
+          <tr>
+            <td rowspan="2"><b>資産</b><span>現金</span><strong>${total}</strong></td>
+            <td><b>負債</b><span>借入金（かりいれきん）</span><strong>${amount(loan)}</strong></td>
+          </tr>
+          <tr><td><b>純資産</b><span>店主が出した元手</span><strong>${amount(owner)}</strong></td></tr>
+        </tbody>
+        <tfoot><tr><td>合計 ${total}</td><td>合計 ${total}</td></tr></tfoot>
+      </table>`;
+    };
+    const side = lines => `<td>${lines.map(([name,value,why]) =>
+      `<div class="intro-post"><div><b>${tutFigVal(name,st)}</b><strong>${amount(value)}</strong></div>
+      <small>${esc(why)}</small></div>`).join('')}</td>`;
+    const entry = e => `<table class="intro-table intro-entry">
+      <caption>${esc(e.title)}</caption>
+      <thead><tr>
+        <th scope="col">左　借方<small>かりかた</small></th>
+        <th scope="col">右　貸方<small>かしかた</small></th>
+      </tr></thead>
+      <tbody><tr>${side(e.debit)}${side(e.credit)}</tr></tbody>
+      ${e.totals ? `<tfoot><tr>${e.totals.map(v=>`<td>合計 ${amount(v)}</td>`).join('')}</tr></tfoot>` : ''}
+    </table>`;
+    return `<div class="intro-fig">
+      ${f.opening ? balance(f.opening) : ''}${text(f.balanceNote)}${text(f.lead)}
+      ${(f.entries || []).map(entry).join('')}${text(f.note)}
+    </div>`;
+  }
+
   // 決算の図。答えは問いと共通にし、全問が終わるまでは HTML に入れない。
   function tutFigHtml(st, done) {
     const f = st.fig;
     if (!f) return '';
+    if (f.k === 'intro') return introFigHtml(f, st);
     const [first, second] = st.qs.map((q) => {
       if (!done) return '？';
       return q.o ? esc(q.o[q.a]) : fmt(q.n);
@@ -738,7 +777,7 @@
     }
     if (!cur) return '';
     const input = q.o
-      ? `<div class="tq-opts">${q.o.map((o, j) => `<button class="btn ghost tq-opt ${r.wrong.includes(j) ? 'wrong' : ''}" data-act="tans" data-arg="${j}" ${r.wrong.includes(j) ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>`
+      ? `<div class="tq-opts${q.sides ? ' intro-sides' : ''}">${q.o.map((o, j) => `<button class="btn ghost tq-opt ${r.wrong.includes(j) ? 'wrong' : ''}" data-act="tans" data-arg="${j}" ${r.wrong.includes(j) ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>`
       : `<div class="num-input tq-num"><input id="tnum" class="amt big" inputmode="numeric" autocomplete="off" aria-label="答え" value="${esc(r.val)}"><span>${esc(q.u || '')}</span><button class="btn" data-act="tnum" id="primary">答える</button></div>`;
     const ng = r.tries ? `<p class="tq-ng">✕ ちがいます${!q.o && r.val ? `（${esc(r.val)}）` : ''}。${esc(q.hint || 'もう一度考えてみましょう。')}</p>` : '';
     const show = r.tries >= 2 ? '<button class="link" data-act="tshow">答えを見る</button>' : '';
