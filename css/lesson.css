@@ -1,0 +1,111 @@
+/* レッスンの問題文・参照資料・入力を一つの領域にまとめる。 */
+main.inner:has(.lesson-view) {max-width:1040px;padding-top:18px}
+main:has(.lesson-view) .page-head {margin-bottom:14px}
+main:has(.lesson-view) .page-head h2 {font-size:17px}
+.lesson-view {overflow-wrap:anywhere}
+.lesson-view .tqs {scroll-margin-top:10px}
+.lesson-heading {display:flex;align-items:center;gap:12px;margin:17px 0}
+.lesson-heading .q-count {margin:0;background:#e1efeb;border-radius:6px;padding:4px 10px;color:#155b54;font-size:13px;font-weight:700;white-space:nowrap}
+.lesson-heading .tut-step-t {margin:0;font-size:20px;line-height:1.45}
+.lesson-task.tq {
+  display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);
+  grid-template-areas:"source question" "source answer";grid-template-rows:auto 1fr;
+  padding:0;margin:0;background:white;border:1px solid #c9dcd7;border-radius:18px;
+  box-shadow:0 4px 16px #102c2410;scroll-margin-top:12px;
+}
+.task-question {grid-area:question;padding:24px 26px 0}
+.task-no,.source-heading,.answer-label {font-size:14px;font-weight:700;letter-spacing:.04em;color:var(--primary)}
+.task-no {display:inline-block;background:var(--primary);color:#fff;border-radius:6px;padding:2px 10px}
+.task-question .tq-t {margin:12px 0 0;font-size:19px;line-height:1.65;text-wrap:pretty}
+.task-answer {grid-area:answer;padding:20px 26px 26px;scroll-margin-block:20px}
+.answer-label {margin:0 0 8px}
+.task-answer .tq-opts:not(.intro-sides) {display:grid;grid-template-columns:minmax(0,1fr);counter-reset:opt}
+.task-answer .tq-opt {display:flex;align-items:center;justify-content:flex-start;gap:12px;line-height:1.5;padding:11px 13px;min-height:48px;height:auto;font-size:16px;color:var(--text);border-color:#b4cfc9}
+.task-answer .tq-opts:not(.intro-sides) .tq-opt::before {counter-increment:opt;content:counter(opt);flex:0 0 25px;text-align:center;font-size:14px;line-height:25px;background:#e6f2ef;color:var(--primary);border-radius:50%}
+.task-answer .intro-sides .tq-opt {justify-content:center;padding-inline:4px}
+.task-answer .tq-num input {width:100%;flex:1;max-width:none;border:1px solid #8cb9ae;border-radius:9px;min-height:48px;text-align:right}
+.task-answer .tq-num .btn {min-height:48px}
+.task-answer .tq-opt.wrong,.task-answer .tq-ng {background:var(--ng-l);color:var(--ng)}
+.task-answer .tq-ng {border-radius:8px;padding:9px 12px;margin-top:10px}
+.task-answer .tq-a {font-size:18px;border-top:1px solid var(--line);padding-top:16px}
+.task-answer .tq-ex,.lesson-history .tq-ex {font-size:15px;line-height:1.75}
+.task-source {grid-area:source;padding:24px;background:#f3f8f6;border-right:1px solid var(--line);border-radius:18px 0 0 18px}
+.source-heading {display:flex;align-items:center;gap:7px;margin-bottom:8px}
+.source-copy p {font-size:15px;line-height:1.75;margin:0 0 12px!important}
+.task-source .lesson-chart {background:white;border:1px solid var(--line);margin:14px 0 0;padding:3px 14px}
+.task-source .lesson-chart div {padding:9px 0}
+.task-source .lesson-chart span {flex-shrink:1}
+.task-source .lesson-chart b {max-width:66%;flex-shrink:0}
+.task-source .lesson-chart small {margin-left:7px;padding:2px 5px;background:#fff1c5;color:#694705;border-radius:4px;font-weight:600}
+.task-source .lesson-chart .new {font-weight:700}
+.task-source .tut-fig {background:white;margin:12px auto 0}
+.task-source .intro-table,.task-source .sheet {background:white;margin-bottom:0}
+.task-source .intro-table caption {font-size:14px}
+.task-source .intro-post>div {justify-content:center;gap:0 14px}
+.task-source .intro-post small {margin-top:4px}
+.task-source .tut-blank {background:#fff3ce;outline:2px dashed #ad7511;color:#6d4804}
+.task-source .ledger-pair {display:block}
+.task-source .ledger-post[hidden] {display:none}
+.task-source .ledger-direction {display:none}
+.task-source .intro-fig p,.task-source .ledger-examples p {font-size:14px;line-height:1.6;margin:8px 0}
+.task-source .ledger-sample {margin-top:10px;font-size:14px}
+.task-source .sheet-sec {margin:8px 0}
+.task-source .t-name {font-size:16px}
+.lesson-sample {margin:6px 0 12px}
+.lesson-sample summary {font-weight:600;color:var(--primary);cursor:pointer;font-size:14px;padding:4px 0}
+.lesson-notes {margin:16px 0}
+.lesson-more,.lesson-history {border:1px solid var(--line);background:white;border-radius:12px;padding:0 18px;margin:8px 0}
+.lesson-more summary,.lesson-history summary {padding:12px 0;line-height:1.5;font-weight:650;cursor:pointer;color:var(--primary-d);font-size:15px}
+.lesson-more>.more-body {padding:4px 0 14px}
+.lesson-more summary:hover,.lesson-history summary:hover,.lesson-sample summary:hover {text-decoration:underline}
+.lesson-history {background:#e5f4ed;border-color:#c6e6d8;margin-bottom:12px}
+.lesson-history summary {font-size:14px;padding:10px 0}
+.lesson-history summary span {margin-left:12px;font-weight:500;text-decoration:underline}
+.lesson-history .tq {padding:12px 0;margin:0}
+.lesson-history .intro-entry {margin:10px auto;max-width:530px}
+.lesson-view .btn-row {margin-block:12px}
+.lesson-view .tut-board {grid-template-columns:repeat(auto-fit,minmax(min(100%,345px),1fr))}
+@media(max-width:820px) {
+  main.inner:has(.lesson-view) {max-width:660px;padding-top:12px}
+  .lesson-task.tq {grid-template-columns:100%;grid-template-areas:"question" "source" "answer";grid-template-rows:auto auto auto}
+  .task-question {padding:16px 18px 14px}
+  .task-question .tq-t {font-size:17px;margin-top:8px;line-height:1.55}
+  .task-source {border-inline:none;border-block:1px solid var(--line);border-radius:0;padding:14px 18px}
+  .task-answer {padding:14px 18px 18px}
+  .task-answer .tq-a {border:0;padding-top:0}
+  .task-source .intro-table {margin-top:10px}
+  .task-source .lesson-chart div {padding:6px 0}
+  .task-source .lesson-chart {margin-top:10px}
+  .task-source .source-copy p {margin-bottom:6px!important;line-height:1.6}
+  .task-source .intro-entry td small {font-size:13px}
+  .task-source .source-heading {margin-bottom:4px}
+  .task-answer .tq-opt {min-height:44px;padding:8px 12px}
+  .task-answer .intro-sides .tq-opt {padding:8px 0}
+  .task-answer .tq-opts.short-choices {grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .task-answer .tq-opts.short-choices .tq-opt {padding:9px 2px;justify-content:center;font-size:15px}
+  .task-answer .tq-opts.short-choices .tq-opt::before {display:none}
+  .task-source .ledger-pair td,.task-source .ledger-pair th {padding-block:4px}
+  .task-source .ledger-post .posted span {font-size:13px}
+}
+@media(max-width:540px) {
+  main.inner:has(.lesson-view) {padding-inline:10px}
+  main:has(.lesson-view) .page-head {gap:10px;margin-bottom:10px;flex-wrap:nowrap}
+  main:has(.lesson-view) .page-head h2 {font-size:14px;line-height:1.4}
+  main:has(.lesson-view) .back {font-size:13px;padding:7px 9px;flex-shrink:0}
+  .lesson-heading {margin:10px 0;gap:8px}
+  .lesson-heading .tut-step-t {font-size:16px}
+  .lesson-heading .q-count {font-size:12px;padding:3px 6px}
+  .task-question,.task-answer,.task-source {padding-inline:12px}
+  .task-answer .tq-num .btn {padding-inline:16px}
+  .task-question .tq-t {font-size:16px}
+  .task-source .intro-table td,.task-source .intro-table th {padding:6px 4px}
+  .task-source .lesson-chart {padding-inline:9px}
+  .task-source .lesson-chart b {max-width:58%}
+  .task-source .t-acct td {padding-inline:1px}
+  .task-source .source-copy p {font-size:14px}
+  .task-source .tut-fig {padding:10px 5px}
+  .task-source .tut-fig-row {padding-inline:4px}
+  .lesson-history,.lesson-more {padding-inline:12px}
+  .lesson-history summary span {font-size:13px}
+  .task-no,.source-heading,.answer-label {font-size:13px}
+}

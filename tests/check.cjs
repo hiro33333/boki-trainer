@@ -111,13 +111,14 @@ function checkLedger(){
  assert.deepEqual($$('.cash-example strong').map(el=>el.textContent),['500円','100円']);
  assert.equal($$('.account-groups tbody tr').length,5);
  assert.equal($$('.account-groups button').length,8);
+ $('[data-panel=reading] summary').click();
  click('ledgerExample','普通預金');
  assert.equal($('.ledger-sample b').textContent,'普通預金勘定');
  assert.match($('.ledger-sample span').textContent,/振り込まれ/);
  assert.equal($$('.account-groups button[aria-pressed=true]').length,1);
  assert.equal($('.tq.done'),null);
  choose('普通預金勘定');click('tnext');
- assert($('.ledger-help'));
+ assert($('[data-panel=basics]'));
  assert($('.payment-examples .tut-blank'));
  choose('現金勘定');
  assert.equal($('.payment-examples .new').textContent,'現金勘定');
@@ -167,6 +168,18 @@ for(const t of w.TUTORIALS){
      assert.match(intro,/期末の在庫\s*60円（店に残った1本の仕入れ値）/);
      assert.match(intro,/売上総利益＝売上高−売上原価/);
      assert.deepEqual($$('.tut-fig-row b').map(b=>b.textContent),['30,000','300,000','330,000','40,000','？']);
+     const [sample,entry]=$$('.tq.cur .intro-entry');
+     assert(sample.closest('details'));
+     assert(!entry.closest('details'));
+     assert.match(sample.caption.textContent,/見本.*期首/);
+     assert.match(entry.caption.textContent,/問題.*期末/);
+     assert.deepEqual(Array.from(sample.querySelectorAll('b'),el=>el.textContent),['仕入','繰越商品']);
+     assert.deepEqual(Array.from(entry.querySelectorAll('b'),el=>el.textContent),['？','仕入']);
+     assert.deepEqual(Array.from(entry.querySelectorAll('.intro-post>div>strong'),el=>el.textContent),['40,000円','40,000円']);
+     assert.equal(entry.closest('.task-source').nextElementSibling,$('.tq.cur .task-answer'));
+     assert(!$('.tq.cur .tut-fig'));
+     assert.match($('.tq.cur .tq-t').textContent,/期末の在庫40,000円.*借方（左）の「？」/);
+     assert.doesNotMatch($('.tut').textContent,/二つ目の仕訳/);
    }
    if (t.id==='tut-ins' && i===11) assert.deepEqual($$('.tut-board .total .num').map(el=>el.textContent),['18,000','18,000','12,000','12,000']);
    if (t.id==='guide-intro') {
@@ -189,12 +202,31 @@ for(const t of w.TUTORIALS){
      if(i===4) assert.deepEqual($$('.intro-post b').map(n=>n.textContent),['現金','売上']);
      if(i===5 || i===6) assert.equal($('.intro-entry .tut-blank').textContent,'？');
    }
-   for(const x of step.qs){
+   for(const [index,x] of step.qs.entries()){
+     const active=$('.lesson-task.cur');
+     assert.equal($$('.tq.cur').length,1,t.id);
+     assert.equal(active.querySelector('.tq-t').textContent,x.t.replaceAll('\n',''));
+     assert.equal(active.dataset.index,String(index));
+     assert(active.querySelector('.task-source').textContent.trim());
+     assert(active.querySelector('.task-answer button'));
+     assert(!active.closest('details'));
+     assert(!active.querySelector('.tut-board'));
+     assert(active.querySelector('.task-source .lesson-chart,.task-source .intro-table,.task-source .tut-fig,.task-source .t-acct'));
+     if(index>0)assert($('.lesson-history') && !$('.lesson-history').open);
+     if(x.account) assert.equal(active.querySelector('.t-name').textContent,x.account);
+     if(x.use) assert.equal(active.querySelectorAll('.lesson-chart>div').length,x.use.length);
+     if(x.facts||x.use) assert(!active.querySelector('.lesson-chart .tut-blank'));
+     if(t.id==='guide-business2' && index===2){
+       assert.deepEqual($$('.lesson-task .lesson-chart b').map(n=>n.textContent),['12,000円','1,000円']);
+     }
      if(x.o){let bad=(x.a+1)%x.o.length;click('tans',bad);assert($('.tq-ng'));click('tans',x.a);}
      else{$('#tnum').value=String(x.n);click('tnum')}
      if(t.id==='tut-final' && i===1 && x.o){
        assert.equal($('.tut-carry .new').textContent,'繰越商品');
-       assert.equal($('.tut-fig-result .tut-blank').textContent,'？');
+       assert.equal($('.tq.done .intro-entry .new').textContent,'繰越商品');
+       assert.equal($('.tq.done .tut-blank'),null);
+       assert.match($('.tq.cur .tq-t').textContent,/売上原価/);
+       assert.equal($('.tq.cur .tut-fig-result .tut-blank').textContent,'？');
      }
    }
    if(t.id==='tut-final' && i===1){

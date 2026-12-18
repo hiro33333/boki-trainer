@@ -646,7 +646,7 @@
     </div>`;
   }
 
-  // 決算の図。答えは問いと共通にし、全問が終わるまでは HTML に入れない。
+  // 決算の図。答えが確定した欄から順に金額や科目を表示する。
   function tutFigHtml(st, done) {
     const f = st.fig;
     if (!f) return '';
@@ -666,12 +666,13 @@
       </div>` + accountExamplesHtml();
     if (f.k === 'payment') return paymentExamplesHtml(st);
     if (f.k === 'post') return tutPostHtml(f, st);
-    const [first, second] = st.qs.map((q) => {
-      if (!done) return '？';
+    const qi=tutQi(tut.step);
+    const [first, second] = st.qs.map((q,i) => {
+      if (!done && i>=qi) return '？';
       return q.o ? esc(q.o[q.a]) : fmt(q.n);
     });
     const figure = (title, body) => `<figure class="tut-fig"><figcaption>${title}</figcaption>${body}</figure>`;
-    const answer = (v) => `<strong class="${done ? 'new' : 'tut-blank'}">${v}</strong>`;
+    const answer = (v) => `<strong class="${v!=='？' ? 'new' : 'tut-blank'}">${v}</strong>`;
     const row = (label, value) => `<div class="tut-fig-row"><span>${label}</span><b>${value}</b></div>`;
     switch (f.k) {
       case 'cost':
@@ -681,7 +682,7 @@
             ${row('合計', fmt(f.opening + f.purchases))}
           </div>
           <div class="tut-use">${row('− 期末の在庫', fmt(f.closing))}</div>
-          <div class="tut-carry">↳ ${tutFigVal({q:0},st)} として次期へ</div>
+          <div class="tut-carry">↳ ${tutQi(tut.step) > 0 ? tutFigVal({q:0},st) : '資産'}として次期へ</div>
           <div class="tut-fig-result">${row('＝ 売上原価', answer(second))}</div>`);
       case 'allowance':
         return figure('貸倒引当金の設定額（棒全体）', `
@@ -814,8 +815,7 @@
         <tr><td colspan="2">どのお金が減った？</td></tr>
         <tr><td>普通預金勘定</td><td>${second}</td></tr>
       </tbody>
-    </table>
-    <p>取引によって使う勘定は変わります。たとえば、パンを売って代金を現金で受け取れば、「現金」と「売上」の二つです。</p>`;
+    </table>`;
   }
 
   // 金額を写す側と、摘要に書く相手科目を別のステップで練習する。
@@ -831,7 +831,7 @@
       const cell = index => {
         return index === i ? `<td class="posted">${line}</td>` : '<td></td>';
       };
-      return `<table class="intro-table ledger-post">
+      return `<table class="intro-table ledger-post"${answered < names.length && answered !== i ? ' hidden' : ''}>
         <caption>${esc(name)}勘定</caption>
         <thead><tr><th scope="col">借方（左）</th><th scope="col">貸方（右）</th></tr></thead>
         <tbody><tr>${pending ? '<td colspan="2">12,000円を写すのは左右どちら？</td>' : cell(0)+cell(1)}</tr></tbody>
@@ -841,19 +841,105 @@
       `<p class="ledger-direction">${sides?'↓ 同じ名前の表の、同じ側に金額を写します':'↓ 摘要には、仕訳の反対側の科目名を書きます'}</p>
        <div class="ledger-pair">${tables.join('')}</div>`;
   }
-  function tutQHtml(q, r, cur) {
-    const ansText = q.o ? q.o[q.a] : `${fmt(q.n)} ${q.u || ''}`;
-    if (r.ok || r.shown) {
-      return `<div class="tq done ${r.ok ? 'ok' : 'shown'}"><p class="tq-t">${esc(q.t)}</p>
-        <p class="tq-a">${r.ok ? '◯ 正解' : '答え'}：${esc(ansText)}</p>${q.ex ? `<p class="tq-ex">${esc(q.ex)}</p>` : ''}</div>`;
+  function lessonChart(rows, st) {
+    return `<div class="lesson-chart">${rows.map(([name,value])=>{
+      const previous = typeof value === 'object';
+      const display = previous ? tutFigVal(value,st,st.qs[value.q].u || '') : esc(value);
+      return `<div><span>${esc(name)}${previous ? '<small>前の答え</small>' : ''}</span><b>${display}</b></div>`;
+    }).join('')}</div>`;
+  }
+
+  // 解くための資料を一つに絞る。関連する表全体は資料欄から開ける。
+  function lessonSource(q, st, done) {
+    const fig = st.fig;
+    if (q.guide) {
+      const entries = q.guide.entries;
+      const sample = entries.length > 1 ? `<details class="lesson-sample"><summary>期首の仕訳と見比べる</summary>
+        ${introFigHtml({entries:entries.slice(0,-1)},st)}</details>` : '';
+      return sample + introFigHtml({entries:entries.slice(-1)},st);
     }
-    if (!cur) return '';
+    if (q.account) {
+      const table = tut.t.board.find(it=>it.k==='t' && it.name===q.account);
+      return tutItemHtml(table,tut.step,done);
+    }
+    if (st.chart || q.facts) {
+      const rows = q.use ? q.use.map(item=>typeof item === 'number' ? st.chart[item] : item) : q.facts || st.chart;
+      return lessonChart(rows,st);
+    }
+    if (fig?.k==='intro') {
+      const {opening,entries}=fig;
+      const example = opening && entries ? `<details class="lesson-sample"><summary>開店時の貸借対照表を確認</summary>${introFigHtml({opening},st)}</details>` : '';
+      const first = entries?.length > 1 ? `<details class="lesson-sample"><summary>販売日の仕訳を確認</summary>${introFigHtml({entries:entries.slice(0,-1)},st)}</details>` : '';
+      return example + first + introFigHtml(entries ? {entries:entries.slice(-1)} : {opening},st);
+    }
+    return tutFigHtml(st,done);
+  }
+
+  function lessonReview(t, st, si, done, q) {
+    const group = (name,title,content) => content
+      ? `<details class="lesson-more" data-panel="${name}"><summary>${esc(title)}</summary><div class="more-body">${content}</div></details>` : '';
+    const fig = st.fig;
+    const extra = (q?.facts || q?.account || q?.guide) && fig;
+    const long = q?.look || fig?.look;
+    const reading = long ? expHtml([st.text,fig?.balanceNote,fig?.lead,fig?.note].filter(Boolean).join('\n')) : '';
+    const goal = long && st.goal ? `<p class="tut-goal">${esc(st.goal)}</p>` : '';
+    const context = goal + reading + (extra ? tutFigHtml(st, done) : '');
+    const board = t.board.map(it => it.k==='t' && it.name===q?.account ? '' : tutItemHtml(it,si,done)).join('');
+    const details = board ? `<div class="tut-board">${board}</div>` : '';
+    const name = fig?.k==='accounts' ? '現金勘定の見本と8つの科目を確認'
+      : fig?.k==='cost' ? '売上高と売上原価の違いをペンの例で読む'
+      : fig?.k==='span' ? '期間の図と詳しい解説' : 'このステップの考え方を読む';
+    const basic = t.cat==='ledger3' && fig?.k!=='accounts'
+      ? group('basics','勘定はいくつある？　基本を確認',`<p>「現金」などの項目名が勘定科目、その科目の金額の増減をまとめる表が勘定です。使う科目ごとに一つずつ表を作ります。</p>${accountExamplesHtml()}`) : '';
+    if (!q) return expHtml(st.text) + tutFigHtml(st, done) + details + basic;
+    return group('reading',name,context)
+      + group('board',t.cat==='final3' ? '決算の資料を見る（試算表・決算整理事項など）' : '仕訳・勘定の記録を見る',details) + basic;
+  }
+
+  function lessonFeedback(q,r) {
+    const answer = q.o ? esc(q.o[q.a]) : `${fmt(q.n)}${esc(q.u || '')}`;
+    return `<p class="tq-a">${r.ok?'✓ 正解':'答え'}　${answer}</p>${q.ex ? `<p class="tq-ex">${esc(q.ex)}</p>` : ''}`;
+  }
+  function lessonHistory(st, count) {
+    if (!count) return '';
+    const rows = st.qs.slice(0,count).map((q,i)=>{
+      const r=tut.res[tut.step][i];
+      const record = q.guide ? introFigHtml({entries:q.guide.entries.slice(-1)},st) : '';
+      return `<div class="tq done ${r.ok?'ok':'shown'}"><p class="tq-t">${nl(q.t)}</p>${record}${lessonFeedback(q,r)}</div>`;
+    });
+    const last = st.qs[count-1], result = tut.res[tut.step][count-1];
+    const answer = last.o ? esc(last.o[last.a]) : fmt(last.n)+esc(last.u || '');
+    return `<details class="lesson-history" data-panel="answers"><summary>${result.ok?'✓ 前の答え':'前の答え'}　${answer}<span>解説を見る</span></summary>${rows.join('')}</details>`;
+  }
+
+  function lessonInputs(q,r) {
     const input = q.o
-      ? `<div class="tq-opts${q.sides ? ' intro-sides' : ''}">${q.o.map((o, j) => `<button class="btn ghost tq-opt ${r.wrong.includes(j) ? 'wrong' : ''}" data-act="tans" data-arg="${j}" ${r.wrong.includes(j) ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>`
-      : `<div class="num-input tq-num"><input id="tnum" class="amt big" inputmode="numeric" autocomplete="off" aria-label="答え" value="${esc(r.val)}"><span>${esc(q.u || '')}</span><button class="btn" data-act="tnum" id="primary">答える</button></div>`;
+      ? `<div class="tq-opts${q.sides ? ' intro-sides' : q.o.length===3 && q.o.every(o=>o.length<=4) ? ' short-choices' : ''}">${q.o.map((o, j) => `<button class="btn ghost tq-opt ${r.wrong.includes(j) ? 'wrong' : ''}" data-act="tans" data-arg="${j}" ${r.wrong.includes(j) ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>`
+      : `<div class="num-input tq-num"><input id="tnum" aria-labelledby="lesson-question" class="amt big" inputmode="numeric" autocomplete="off" aria-label="答え" value="${esc(r.val)}"><span>${esc(q.u || '')}</span><button class="btn" data-act="tnum" id="primary">答える</button></div>`;
     const ng = r.tries ? `<p class="tq-ng">✕ ちがいます${!q.o && r.val ? `（${esc(r.val)}）` : ''}。${esc(q.hint || 'もう一度考えてみましょう。')}</p>` : '';
     const show = r.tries >= 2 ? '<button class="link" data-act="tshow">答えを見る</button>' : '';
-    return `<div class="tq cur"><p class="tq-t">${esc(q.t)}</p>${input}${ng}${show}</div>`;
+    return input+ng+show;
+  }
+  function lessonTask(st,index,done) {
+    const q=st.qs[index], r=tut.res[tut.step][index];
+    const outcome=done ? (r.ok ? 'done ok' : 'done shown') : 'cur';
+    const response=done ? lessonFeedback(q,r) : lessonInputs(q,r);
+    const prompt=done && q.guide ? '仕訳を確認しましょう。' : q.t;
+    return `<section class="tq lesson-task ${outcome}" data-index="${index}" aria-labelledby="lesson-question">
+      <div class="task-question">
+        <div class="task-no">問 ${index+1} / ${st.qs.length}</div>
+        <h4 class="tq-t" id="lesson-question">${nl(prompt)}</h4>
+      </div>
+      <div class="task-source">
+        <div class="source-heading"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>${q.look || st.fig?.look ? 'ここに注目' : '問題の資料'}</div>
+        <div class="source-copy">${expHtml(q.look || st.fig?.look || st.text)}</div>
+        ${lessonSource(q,st,done)}
+      </div>
+      <div class="task-answer">
+        ${done?'':`<p class="answer-label">${q.o?'答えを選ぶ':'答えを入力'}</p>`}
+        ${response}
+      </div>
+    </section>`;
   }
   function viewTutorial() {
     if (!tut) return viewCats();
@@ -863,7 +949,8 @@
       delete resume[t.id];
     } else resume[t.id] = si;
     local.set(KEYS.resume, {...resume, insIntroExpanded:true});
-    const qs = (st.qs || []).map((q, i) => tutQHtml(q, tut.res[si][i], i === qi)).join('');
+    const current = Math.min(qi, st.qs.length - 1);
+    const q = st.qs[current];
     const back = '<button class="btn ghost" data-act="tprev"' + (si ? '' : ' disabled') + '>← 前へ</button>';
     const passed = tut.res[si].length > 0 && tut.res[si].every(r => r.ok);
     const advance = done ? (last
@@ -876,30 +963,41 @@
     return `
       <div class="page-head"><button class="back" data-act="nav" data-arg="cats">← 分野一覧</button><h2>${esc(t.title)}</h2></div>
       <div class="progress thin"><div style="width:${((si + (done ? 1 : 0)) / n) * 100}%"></div></div>
-      <div class="card tut">
-        <div class="q-meta"><span class="tag type-sheet">レッスン</span><span class="q-count">ステップ ${si + 1} / ${n}</span></div>
-        <h3 class="tut-step-t">${esc(st.t)}</h3>
-        ${st.goal ? `<p class="tut-goal"><span class="tut-goal-l">このステップでやること</span>${esc(st.goal)}</p>` : ''}
-        ${t.cat==='ledger3' && st.fig?.k!=='accounts' ?
-          `<details class="ledger-help"><summary>勘定はいくつある？　基本を確認</summary>
-            <p>「現金」などの項目名が勘定科目、その科目の金額の増減をまとめる表が勘定です。使う科目ごとに一つずつ表を作るので、お店によって数は変わります。</p>
-            ${accountExamplesHtml()}
-          </details>` : ''}
-        ${expHtml(st.text)}
-        ${st.chart ? `<div class="lesson-chart">${st.chart.map(([title,value]) => `<div><span>${esc(title)}</span><b>${esc(value)}</b></div>`).join('')}</div>` : ''}
-        ${tutFigHtml(st, done)}
-        <div class="tut-board">${t.board.map((it) => tutItemHtml(it, si, done)).join('')}</div>
-        ${qs ? `<div class="tqs">${qs}</div>` : ''}
-        ${!last && done && (st.qs || []).length ? '<p class="tut-next-note">✓ 確認できました。次のステップに進めます。</p>' : ''}
+      <div class="tut lesson-view">
+        <div class="lesson-heading"><span class="q-count">ステップ ${si + 1} / ${n}</span>
+          <h3 class="tut-step-t">${esc(st.t)}</h3></div>
+        ${q ? `<div class="tqs">${lessonHistory(st,current)}${lessonTask(st,current,done)}</div>` : ''}
+        <div class="lesson-notes ${q?'':'card'}">${lessonReview(t,st,si,done,q)}</div>
         ${last && done ? '<p class="tut-next-note">✓ レッスン完了。次は自分で解いてみましょう。</p>' : ''}
         ${nav}
       </div>`;
   }
-  // 同じステップに続きがあるときだけ、次の問いを表示範囲に入れる。
   function tutAfterAnswer() {
+    const old=$app.querySelector('.lesson-task');
+    const wrong = old && tutQi(tut.step)===Number(old.dataset.index);
+    const expanded = wrong ? Array.from(old.querySelectorAll('details'),d=>d.open) : [];
+    const panels = new Set(Array.from($app.querySelectorAll('.lesson-notes details[open][data-panel]'), d=>d.dataset.panel));
     render();
-    const box = $app.querySelector('.tq.cur');
-    if (box) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    $app.querySelectorAll('.lesson-notes details[data-panel]').forEach(d=>{ d.open=panels.has(d.dataset.panel); });
+    const box=$app.querySelector('.lesson-task');
+    if (!box) return;
+    if (wrong) {
+      box.querySelectorAll('details').forEach((d,i)=>{ d.open=expanded[i]; });
+      box.querySelector('.task-answer').scrollIntoView({behavior:'smooth',block:'nearest'});
+    } else {
+      // 固定ボタンの上までが読める範囲。長い解説では最後の行も見える位置を優先する。
+      const limit=($app.querySelector('.next-float')?.getBoundingClientRect().top ?? innerHeight) - 10;
+      const rect=box.getBoundingClientRect();
+      if (rect.top < 0 || rect.bottom > limit) {
+        const area=box.closest('.tqs');
+        if (box.classList.contains('done') && rect.height+12>limit) {
+          window.scrollTo({top:Math.max(0,window.scrollY+rect.bottom-limit),behavior:'smooth'});
+        } else {
+          const target = area.offsetHeight+12 <= limit ? area : box;
+          target.scrollIntoView({behavior:'smooth',block:'start'});
+        }
+      }
+    }
     const inp = $app.querySelector('#tnum');
     if (inp && toolSide()) inp.focus({ preventScroll: true });
   }
