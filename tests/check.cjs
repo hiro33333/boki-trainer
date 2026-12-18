@@ -255,6 +255,10 @@ for(const t of w.TUTORIALS){
    }
    const floating = $('.next-float .next-fab');
    assert(floating, 'lesson advance '+t.id);
+   if (step.qs.length) {
+     assert.equal(floating.closest('.task-answer'),$('.lesson-task .task-answer'));
+     assert.equal(floating.closest('.next-slot').previousElementSibling,$('.lesson-task .tq-a'));
+   }
    assert.equal(floating.dataset.act, i<t.steps.length-1 ? 'tnext':'guided');
    if(i<t.steps.length-1)click('tnext')
  }
@@ -356,6 +360,14 @@ function checkFloatingAndZero(viewport){
    assert.equal(scrolls.length,0);
    assert.equal($$('.next-fab').length,1);
    assert($('.tools + .next-float .next-correct'));
+   const slot=$('.answer-area + .next-slot'), bar=$('.next-float');
+   assert(slot.contains(bar));
+   for (const [top, near] of [[150,true],[-90,false],[w.innerHeight,false],[120,true]]) {
+     slot.getBoundingClientRect=()=>({top,bottom:top+56});
+     w.dispatchEvent(new w.Event('scroll'));
+     assert.equal(bar.classList.contains('near-answer'),near);
+     assert.equal($('.next-float'),bar);
+   }
    assert($('.next-fab').textContent.includes('次の問題へ'));
    assert(!w.userAnswerHtml(current,session().ans).includes('—'));
    click('explanation');
@@ -367,6 +379,7 @@ function checkFloatingAndZero(viewport){
    click('submit');
    assert.equal($('.next-fab').textContent,'結果を見る');
    assert(!$('.tools'));
+   assert($('.answer-area + .next-slot .next-fab'));
    click('next');
    assert($('.result-card') && !$('.next-float'));
  }

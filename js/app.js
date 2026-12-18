@@ -896,9 +896,11 @@
       + group('board',t.cat==='final3' ? '決算の資料を見る（試算表・決算整理事項など）' : '仕訳・勘定の記録を見る',details) + basic;
   }
 
-  function lessonFeedback(q,r) {
+  function lessonFeedback(q,r,advance='') {
     const answer = q.o ? esc(q.o[q.a]) : `${fmt(q.n)}${esc(q.u || '')}`;
-    return `<p class="tq-a">${r.ok?'✓ 正解':'答え'}　${answer}</p>${q.ex ? `<p class="tq-ex">${esc(q.ex)}</p>` : ''}`;
+    const result = `<p class="tq-a" role="status">${r.ok?'✓ 正解':'答え'}　${answer}</p>`;
+    const row = advance ? `<div class="lesson-result">${result}<div class="next-slot">${advance}</div></div>` : result;
+    return row + (q.ex ? `<p class="tq-ex">${esc(q.ex)}</p>` : '');
   }
   function lessonHistory(st, count) {
     if (!count) return '';
@@ -920,10 +922,10 @@
     const show = r.tries >= 2 ? '<button class="link" data-act="tshow">答えを見る</button>' : '';
     return input+ng+show;
   }
-  function lessonTask(st,index,done) {
+  function lessonTask(st,index,done,advance) {
     const q=st.qs[index], r=tut.res[tut.step][index];
     const outcome=done ? (r.ok ? 'done ok' : 'done shown') : 'cur';
-    const response=done ? lessonFeedback(q,r) : lessonInputs(q,r);
+    const response=done ? lessonFeedback(q,r,advance) : lessonInputs(q,r);
     const prompt=done && q.guide ? '仕訳を確認しましょう。' : q.t;
     return `<section class="tq lesson-task ${outcome}" data-index="${index}" aria-labelledby="lesson-question">
       <div class="task-question">
@@ -961,14 +963,14 @@
     const nav = `<div class="btn-row center">${back}
       ${last ? `<button class="btn ghost" data-act="restart" data-arg="${t.id}">最初から</button>`
         : done ? '' : '<button class="btn" data-act="tnext" disabled>次へ →</button>'}
-      </div>${advance}`;
+      </div>${q ? '' : advance}`;
     return `
       <div class="page-head"><button class="back" data-act="nav" data-arg="cats">← 分野一覧</button><h2>${esc(t.title)}</h2></div>
       <div class="progress thin"><div style="width:${((si + (done ? 1 : 0)) / n) * 100}%"></div></div>
       <div class="tut lesson-view">
         <div class="lesson-heading"><span class="q-count">ステップ ${si + 1} / ${n}</span>
           <h3 class="tut-step-t">${esc(st.t)}</h3></div>
-        ${q ? `<div class="tqs">${lessonHistory(st,current)}${lessonTask(st,current,done)}</div>` : ''}
+        ${q ? `<div class="tqs">${lessonHistory(st,current)}${lessonTask(st,current,done,advance)}</div>` : ''}
         <div class="lesson-notes ${q?'':'card'}">${lessonReview(t,st,si,done,q)}</div>
         ${last && done ? '<p class="tut-next-note">✓ レッスン完了。次は自分で解いてみましょう。</p>' : ''}
         ${nav}
@@ -986,20 +988,15 @@
     if (wrong) {
       box.querySelectorAll('details').forEach((d,i)=>{ d.open=expanded[i]; });
       box.querySelector('.task-answer').scrollIntoView({behavior:'smooth',block:'nearest'});
-    } else {
-      // 固定ボタンの上までが読める範囲。長い解説では最後の行も見える位置を優先する。
-      const limit=($app.querySelector('.next-float')?.getBoundingClientRect().top ?? innerHeight) - 10;
+    } else if (!box.classList.contains('done')) {
       const rect=box.getBoundingClientRect();
-      if (rect.top < 0 || rect.bottom > limit) {
+      if (rect.top < 0 || rect.bottom > innerHeight-10) {
         const area=box.closest('.tqs');
-        if (box.classList.contains('done') && rect.height+12>limit) {
-          window.scrollTo({top:Math.max(0,window.scrollY+rect.bottom-limit),behavior:'smooth'});
-        } else {
-          const target = area.offsetHeight+12 <= limit ? area : box;
-          target.scrollIntoView({behavior:'smooth',block:'start'});
-        }
+        const target=area.offsetHeight+22<=innerHeight ? area : box;
+        target.scrollIntoView({behavior:'smooth',block:'start'});
       }
     }
+    positionNext();
     const inp = $app.querySelector('#tnum');
     if (inp && toolSide()) inp.focus({ preventScroll: true });
   }
@@ -1040,6 +1037,7 @@
         </div>`;
     }
     const q = s.list[s.idx];
+    const tools = q.type !== 'choice' ? toolsHtml(q, s.answered) : '';
     return `
       <div class="page-head"><button class="back" data-act="quit">← やめる</button><h2>${esc(s.title)}</h2></div>
       <div class="progress thin"><div style="width:${(s.idx / s.list.length) * 100}%"></div></div>
@@ -1049,15 +1047,29 @@
         ${detailHtml(q, s.detailOpen)}
         ${q.cat==='intro' && !s.answered ? '<p class="intro-tip">左の借方と右の貸方に、科目を1つずつ選び、同じ金額を入れてみましょう。<br>資産・費用は借方で増え、負債・純資産・収益は貸方で増えます。</p>':''}
         <div class="answer-area">${inputHtml(q, s.ans, s.answered)}</div>
-        ${q.type !== 'choice' ? toolsHtml(q, s.answered) : ''}
-        ${s.answered ? nextFab('next', s.idx + 1 < s.list.length ? '次の問題へ →' : '結果を見る', s.ok) + feedbackHtml(q, s.ans, s.ok)
-          : `<p class="hint">「わからない」を押すと解説が開き、不正解として記録されます。</p>
+        ${s.answered ? `<div class="next-slot">${tools}${nextFab('next', s.idx + 1 < s.list.length ? '次の問題へ →' : '結果を見る', s.ok)}</div>` + feedbackHtml(q, s.ans, s.ok)
+          : `${tools}<p class="hint">「わからない」を押すと解説が開き、不正解として記録されます。</p>
              <div class="btn-row">
                <button class="btn ghost" data-act="skip">わからない</button>
                <button class="btn" data-act="submit" id="primary">解答する</button>
              </div>`}
       </div>`;
   }
+
+  // 解答欄が見える間はそこに置き、画面外に出たら同じボタンを画面下に固定する。
+  function positionNext() {
+    const slot = $app.querySelector('.next-slot');
+    if (!slot) return;
+    const bar = slot.querySelector('.next-float');
+    const bounds = slot.getBoundingClientRect();
+    const gap = parseFloat(getComputedStyle(bar).bottom) || 12;
+    const toolCovers = !toolSide() && slot.querySelector('.tools.any-on');
+    const near = !toolCovers && bounds.top >= 4 && bounds.bottom <= innerHeight - gap;
+    bar.classList.toggle('near-answer', near);
+  }
+  window.addEventListener('scroll',positionNext,{passive:true});
+  window.addEventListener('resize',positionNext);
+  $app.addEventListener('toggle',positionNext,true);
 
   // 道具のスクロール領域の外に置く。Enterでも同じボタンを使う。
   function nextFab(action, label, correct, arg) {
@@ -1268,6 +1280,7 @@
     t.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-expanded', String(!!st[b.dataset.tool])));
     memoFitHeight();
     memoShowMode();
+    positionNext();
   }
   // iPad 縦・PC：メモの高さを電卓と同じにする（電卓を隠していても同じ高さのまま）。
   // 電卓とメモが画面に入りきらないときは、電卓の下の残りの高さにする（最低 200px）。
@@ -1969,6 +1982,7 @@
     updateTotals();
     toolsApply();
     calcShow();
+    positionNext();
   }
 
   // 仕訳入力の借方・貸方の合計（正誤は出さず、貸借のずれだけ知らせる）

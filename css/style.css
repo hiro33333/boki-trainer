@@ -510,7 +510,26 @@ table.sheet td.new, table.sheet tr.new td, .tut-fig .new { background: #fff6d1; 
 .fab.fab-sm { padding: 0; font-size: 12.5px; letter-spacing: -.03em; white-space: nowrap; }
 .fab[aria-expanded="true"] { background: #5b3a99; border-color: #5b3a99; color: #fff; }
 main.inner:has(.tools) { padding-bottom: 90px; }
-/* 採点後、解説の長さや道具パネルのスクロール位置によらず進める。 */
+/* 正解後も解答欄のそばに場所を確保し、固定表示に切り替わったときのずれを防ぐ。 */
+.next-slot { display:flex; align-items:center; justify-content:flex-end; min-height:56px; }
+.answer-area + .next-slot { margin-top:12px; }
+.next-float.near-answer { position:static; box-shadow:0 3px 12px rgba(12,46,45,.14); }
+.lesson-result { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+.lesson-result .next-slot { width:min(100%,184px); margin-left:auto; }
+.lesson-result .next-float.near-answer .next-correct { visibility:hidden; position:absolute; }
+.lesson-result .next-float.near-answer { padding:0; border:0; border-radius:10px; }
+.task-answer .lesson-result .tq-a { padding:0; border-top:0; }
+@media (max-width:820px) {
+  .lesson-result { gap:6px; }
+  .lesson-result .next-slot { width:min(100%,160px); }
+  .task-answer .lesson-result .tq-a { font-size:16px; }
+}
+.lesson-result + .tq-ex { margin-top:10px !important; }
+@media (max-width:390px) {
+  .question .next-float.near-answer { gap:3px; padding-inline:4px; }
+  .question .next-float.near-answer .next-correct { margin-inline:3px; }
+  .question .next-float.near-answer .next-fab { padding-inline:11px; }
+}
 .next-float {
   position: fixed; right: max(12px,env(safe-area-inset-right,0px));
   bottom: calc(12px + env(safe-area-inset-bottom,0px)); z-index: 32;
