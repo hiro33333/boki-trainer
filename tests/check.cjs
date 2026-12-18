@@ -567,11 +567,35 @@ click('tut','guide-intro');$('#tnum').value='100';click('tnum');click('tnum');cl
 assert($('.spotlight').textContent.includes('続きから'));click('tut','guide-intro');assert.equal(w.getTut().step,1);click('tprev');assert($('.tq.done'));
 start('3-01');fill(session().list[0]);click('addrow','d');$$('.je-d input').at(-1).value='1100';click('submit');assert(!session().answered);await modalOk();$$('.je-d select').at(-1).value='現金';click('submit');assert($('#modal').textContent.includes('重複'));await modalOk();
 start('basic-sale');fill(session().list[0]);$('.je-d select').value='売上';$('.je-c select').value='現金';click('submit');assert($('.advice').textContent.includes('左右'));click('next');click('mistakes');assert.equal(session().list[0].id,'basic-sale');
-start('3-s02');click('skip');assert($('.feedback').textContent.includes('採点（0 /'));assert.equal($$('.feedback .c-ok').length,0);
+// 中央の資料の開閉は横のパネル、入力内容、ヒントの使用判定に影響しない。
+const sources=()=>$$('.question > .source-fold').map(el=>el.open);
+const fold=async cls=>{
+ const el=$('.source-fold.'+cls);
+ const changed=new Promise(resolve=>el.addEventListener('toggle',resolve,{once:true}));
+ el.querySelector('summary').click();
+ await changed;
+};
+start('3-s02');
+assert.deepEqual(sources(),[true,true]);
+assert(!$('#tools .source-fold'));
+$('.answer-area input').value='1234';
+await fold('sheet-sec');assert.deepEqual(sources(),[false,true]);
+await fold('sheet-notes');assert.deepEqual(sources(),[false,false]);
+assert.equal($('.answer-area input').value,'1234');
+assert(!session().guide);
+click('guideStart');click('guideNext');click('guideAll');
+assert.deepEqual(sources(),[false,false]);
+assert($('#tools .ref-given .guide-look') && $('#tools .ref-notes .guide-look'));
+await fold('sheet-notes');assert.deepEqual(sources(),[false,true]);
+click('skip');assert.deepEqual(sources(),[false,true]);assert($('.feedback').textContent.includes('採点（0 /'));assert.equal($$('.feedback .c-ok').length,0);
 let q=session().list[0],a=answer(q),idx=a.indexOf('');const r=w.sheetScore(q,a);assert.equal(r.n,r.ok);a[idx]='300';assert.equal(w.sheetScore(q,a).ok,r.n-1);assert.equal(w.sheetScore(q,[]).ok,0);
 click('next');assert($('.result-card .sheet-summary').textContent.includes('0 /'));click('one');assert.equal(session().list[0].id,'3-s02');
+assert.deepEqual(sources(),[true,true]);
 start('3-96');click('skip');assert($('.why').textContent.includes('移し'));assert(!$('.why').textContent.includes('取消'));
-$('#logo').click();click('nav','testSetup');$('input[name=n][value="20"]').click();assert($('#start-small').textContent.includes('60分'));click('startMock');click('jump',16);fill(session().list[16],false);click('finish');await modalOk();assert(session().score>0&&session().score<35);
+$('#logo').click();click('nav','testSetup');$('input[name=n][value="20"]').click();assert($('#start-small').textContent.includes('60分'));click('startMock');click('jump',16);
+await fold('sheet-sec');click('jump',15);assert.equal(sources().length,0);
+click('jump',16);assert.deepEqual(sources(),[false,true]);
+fill(session().list[16],false);click('finish');await modalOk();assert(session().score>0&&session().score<35);
 $('#logo').click();click('nav','history');assert($('.sheet-summary'));click('reset');await modalOk();assert.equal(w.gradeSummary(3).done,0);assert.equal(w.localStorage.getItem('boki.stats'),'{"test":"intact"}');
 console.log('OK: resume, duplicate, skip, reverse, redo, partial, submit, reset.');assert.equal(errors.length,0);w.close();
 

@@ -224,17 +224,28 @@
 
   // 問題の資料（残高試算表など）と決算整理事項
   function sheetGivenHtml(q) {
-    return givenTablesHtml(q) + notesBoxHtml(q);
+    // 決算の中央の資料だけを折りたたむ。横の道具パネルは独立して開閉する。
+    const fold = q.cat === 'final3' && (state.view === 'practice' || state.view === 'test');
+    return givenTablesHtml(q, fold) + notesBoxHtml(q, fold);
   }
-  function givenTablesHtml(q) {
-    const tbl = (g) => `<div class="sheet-sec"><h4>${esc(g.title)}</h4><table class="sheet given">
+  function sourceBlock(cls, title, body, foldKey) {
+    if (!foldKey) return `<div class="${cls}"><h4>${esc(title)}</h4>${body}</div>`;
+    const open = !session.foldedSources?.has(foldKey);
+    return `<details class="${cls} source-fold" data-source="${esc(foldKey)}" ${open ? 'open' : ''}>
+      <summary><h4>${esc(title)}</h4></summary>${body}
+    </details>`;
+  }
+  function givenTablesHtml(q, fold = false) {
+    const tbl = (g, i) => sourceBlock('sheet-sec', g.title, `<table class="sheet given">
         <thead><tr>${g.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead>
         <tbody>${g.rows.map((r) => `<tr>${r.map((c) => (typeof c === 'number' ? `<td class="num">${fmt(c)}</td>` : `<td>${esc(c || '')}</td>`)).join('')}</tr>`).join('')}</tbody>
-      </table></div>`;
+      </table>`, fold && `${q.uid}-given-${i}`);
     return (q.given || []).map(tbl).join('');
   }
-  function notesBoxHtml(q) {
-    return q.notes && q.notes.length ? `<div class="sheet-notes"><h4>${esc(q.notesTitle || '決算整理事項')}</h4><ol>${q.notes.map((n,i) => `<li value="${i+1}">${esc(n)}</li>`).join('')}</ol></div>` : '';
+  function notesBoxHtml(q, fold = false) {
+    if (!q.notes?.length) return '';
+    const list = q.notes.map((n,i) => `<li value="${i+1}">${esc(n)}</li>`).join('');
+    return sourceBlock('sheet-notes', q.notesTitle || '決算整理事項', `<ol>${list}</ol>`, fold && `${q.uid}-notes`);
   }
   // 解答欄。mode: 'input'（入力）/ 'result'（採点結果）
   function sheetHtml(q, ans, mode) {
@@ -2261,6 +2272,13 @@
   // ヒントをたたんだ・ひらいた状態を覚えておく（問題を移動して戻っても保つ）
   $app.addEventListener('toggle', (e) => {
     const d = e.target;
+    if (d.matches?.('.source-fold') && session) {
+      // 採点や総合演習の問題移動で画面を描き直しても、この出題の開閉状態を保つ。
+      const key = d.dataset.source;
+      if (d.open) session.foldedSources?.delete(key);
+      else (session.foldedSources ??= new Set()).add(key);
+      return;
+    }
     if (d.matches?.('.lesson-calc[open]') && !toolSide()) {
       d.scrollIntoView({block:'nearest'});
       return;

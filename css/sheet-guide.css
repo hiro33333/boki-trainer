@@ -41,6 +41,27 @@
 .feedback.assisted .verdict {color:#754a0e}
 .guide-result {margin:5px 0 12px}
 
+/* 中央の試算表と整理事項。見出し全体をタップして個別に開閉する。 */
+.question > .source-fold {margin:8px 0; padding:0; border:1px solid var(--line); border-radius:9px}
+.source-fold > summary {
+  display:flex; align-items:center; justify-content:space-between; gap:6px;
+  min-height:42px; padding:7px 12px; background:#f0f8f5; color:var(--primary);
+  list-style:none; cursor:pointer; border-radius:8px;
+}
+.source-fold > summary::-webkit-details-marker {display:none}
+.source-fold > summary:focus-visible {outline-offset:-3px}
+.source-fold > summary h4 {margin:0; color:inherit; line-height:1.4}
+.source-fold > summary::after {content:"＋ 開く"; font-size:13px; white-space:nowrap; font-weight:600}
+.source-fold[open] > summary::after {content:"− 折りたたむ"}
+.source-fold[open] > summary {border-radius:8px 8px 0 0}
+.source-fold.sheet-notes {border-color:#e6dbc1}
+.source-fold.sheet-notes > summary {background:#faf5e9; color:#805411}
+.source-fold.sheet-notes ol {margin:8px 12px 10px 8px}
+.source-fold table.sheet.given {max-width:none}
+.source-fold + .guide-how:not(:empty), .source-fold + .answer-area {margin-top:14px}
+/* 両方たたむと上のヒントボタンがすぐ近くにあるので、資料下の重複を省く。 */
+.source-fold:not([open]) + .source-fold:not([open]) + .guide-how:has([data-act="guideStart"]) {display:none}
+
 /* 手順表示中も全欄が同じ解答表に残る。左右の資料パネルは全体のまま。 */
 .guide-focus > .sheet-sec:not(:has(.guide-look)),
 .guide-focus > .sheet-notes:not(:has(.guide-look)),
@@ -58,8 +79,8 @@ table.sheet tr.guide-look td:nth-last-child(2)::before,
 .sheet-notes li.guide-look::before {content:"★ "; color:#b3321f; font-weight:700}
 .guide-used table.sheet:has(select) td:first-child {white-space:nowrap}
 .guide-focus .answer-area .sheet-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
-.question:has(.guide-tools) .slot-l table.given tbody td:nth-last-child(2)::before {display:inline-block; width:1.2em}
-.question:has(.guide-tools) .slot-l table.given tbody tr:not(.guide-look) td:nth-last-child(2)::before {content:""}
+.question:has(.guide-tools, .source-fold) .slot-l table.given tbody td:nth-last-child(2)::before {display:inline-block; width:1.2em}
+.question:has(.guide-tools, .source-fold) .slot-l table.given tbody tr:not(.guide-look) td:nth-last-child(2)::before {content:""}
 .guide-target:not(:has(.guide-side)) :is(input,select), .guide-target td.guide-side input {
   border:2px solid #b43120; background:white;
 }
@@ -84,16 +105,16 @@ table.sheet tr.guide-look td:nth-last-child(2)::before,
 }
 /* 試算表と右の道具を同時に開いたときも、中央の解答欄を覆わない。 */
 @media (min-width:980px) and (min-height:560px) and (orientation:landscape) {
-  :root:has(.guide-tools):has(#tools.any-on .slot-l) {
+  :root:has(.guide-tools, .source-fold):has(#tools.any-on .slot-l) {
     --tw-z:min(calc(var(--tw) * var(--calc-z, 1)),32vw);
     --col-w:min(32vw, max(var(--tw-z), 300px));
   }
-  .question:has(.guide-tools) .tools.any-on .slot-l {max-width:min(34vw,560px)}
-  main.inner:has(.guide-tools):has(#tools.any-on .slot-l) {
+  .question:has(.guide-tools, .source-fold) .tools.any-on .slot-l {max-width:min(34vw,560px)}
+  main.inner:has(.guide-tools, .source-fold):has(#tools.any-on .slot-l) {
     margin-inline:max(calc(var(--lw) + 26px), (100% - 860px)/2) max(calc(var(--col-w) + 26px), (100% - 860px)/2);
     padding-inline:0;
   }
-  .question:has(.guide-tools):has(#tools.any-on .slot-l) {padding-inline:10px}
-  .question:has(.guide-tools) .tools.any-on:has(.slot-l) .tools-col .tool-head {padding-inline:8px; gap:5px}
-  .question:has(.guide-tools):has(#tools.any-on .slot-l) table.sheet input.amt {min-width:66px}
+  .question:has(.guide-tools, .source-fold):has(#tools.any-on .slot-l) {padding-inline:10px}
+  .question:has(.guide-tools, .source-fold) .tools.any-on:has(.slot-l) .tools-col .tool-head {padding-inline:8px; gap:5px}
+  .question:has(.guide-tools, .source-fold):has(#tools.any-on .slot-l) table.sheet input.amt {min-width:66px}
 }
