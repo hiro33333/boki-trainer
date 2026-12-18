@@ -1381,6 +1381,7 @@
     card.querySelector('.guide-status').textContent = 'ヒント使用済み。この問題は正解数に入りません。';
     calcTarget = null;
     head.focus({preventScroll:true});
+    layoutToolColumn(card.querySelector('#tools'));
     head.scrollIntoView({block:'start'});
     guideScrollRefs();
   }
@@ -1390,7 +1391,7 @@
       const marks = panel.querySelectorAll('.guide-look'), mark = marks[0];
       if (!mark || !mark.getClientRects().length) return;
       const body = panel.querySelector('.ref-body');
-      const scroller = panel.matches('.float,.slot-l') ? body : panel;
+      const scroller = panel.matches('.float,.slot-l,.tabbed > .tab-current') ? body : panel;
       const top = panel.querySelector('.tool-head').getBoundingClientRect().bottom;
       const rect = mark.getBoundingClientRect();
       if (rect.top < top || marks[marks.length-1].getBoundingClientRect().bottom > scroller.getBoundingClientRect().bottom) {
@@ -1442,6 +1443,44 @@
     side: Object.assign({ calc: true, memo: false, given: false, notes: false }, local.get('boki.toolsSide', {})),
     phone: { calc: false, memo: false, given: false, notes: false },
   };
+  // 右列に置いた道具の実際の高さで切り替える。開閉の設定と、いま見ているタブは別に保つ。
+  let activeSideTool = 'calc';
+  function selectToolTab(t, col) {
+    const tabs = [...col.querySelectorAll('[data-tool-tab]')].map(button => {
+      const key = button.dataset.toolTab;
+      return {button, key, panel: toolEl(t, key)};
+    });
+    const open = tabs.filter(({panel, key}) => panel.parentElement === col && toolOpen.side[key]);
+    if (!open.some(tab => tab.key === activeSideTool)) activeSideTool = open[0].key;
+    tabs.forEach(({button, key, panel}) => {
+      // 左の試算表と、ドラッグで移動した道具は列の外にある。閉じたらここから再度開ける。
+      button.hidden = panel.parentElement !== col;
+      button.setAttribute('aria-pressed', String(key === activeSideTool));
+      panel.classList.toggle('tab-current', key === activeSideTool);
+    });
+  }
+  function layoutToolColumn(t) {
+    const col = t.querySelector('.tools-col');
+    // いったん個別表示の寸法を測る。メモの余白を詰めても収まらないときだけまとめる。
+    col.classList.remove('tabbed');
+    t.querySelector('.tab-current')?.classList.remove('tab-current');
+    memoFitHeight();
+    if (toolSide() && t.classList.contains('any-on') &&
+        col.querySelectorAll('.tool').length > 1 && col.scrollHeight > col.clientHeight + 1) {
+      selectToolTab(t, col);
+      col.classList.add('tabbed');
+      col.scrollTop = 0;
+    }
+    memoDraw();
+  }
+  function switchToolTab(button) {
+    const k = button.dataset.toolTab;
+    if (!toolOpen.side[k]) { toolToggle(k); return; }
+    activeSideTool = k;
+    selectToolTab(button.closest('#tools'), button.closest('.tools-col'));
+    memoDraw();
+    guideScrollRefs();
+  }
   function toolsApply() {
     const t = document.getElementById('tools');
     if (!t) return;
@@ -1485,7 +1524,6 @@
     t.classList.toggle('left-res', leftRes);
     t.classList.toggle('has-float', canFloat() && Object.keys(toolFloat).length > 0);
     t.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-expanded', String(!!st[b.dataset.tool])));
-    memoFitHeight();
     memoShowMode();
     positionNext();
   }
@@ -1511,19 +1549,22 @@
     const side = toolSide(), st = toolOpen[side ? 'side' : 'phone'];
     st[name] = !st[name];
     if (!side && st[name]) Object.keys(st).forEach((k) => { if (k !== name) st[k] = false; }); // スマホは画面が狭いので1つずつ
-    if (side) local.set('boki.toolsSide', toolOpen.side);
+    if (side) {
+      if (st[name] && !toolFloat[name] && !(name === 'given' && landMq.matches)) activeSideTool = name;
+      local.set('boki.toolsSide', toolOpen.side);
+    }
     toolsApply();
     // iPad・PC：右の列の下のほうにある試算表・整理事項を開いたら、列をスクロールして見えるようにする
     const t = document.getElementById('tools'), el = t && t.querySelector('.ref-' + name);
-    if (side && st[name] && el && el.parentElement.classList.contains('tools-col')) {
+    if (side && st[name] && el && el.parentElement.matches('.tools-col:not(.tabbed)')) {
       const col = el.parentElement, top = el.offsetTop;
       col.scrollTop = Math.min(top, Math.max(col.scrollTop, top + el.offsetHeight - col.clientHeight));
     }
-    if (st[name] && el) guideScrollRefs();
+    if (side || (st[name] && el)) guideScrollRefs();
     const w = t && toolEl(t, name);
     if (w && (w.classList.contains('float') || w.classList.contains('slot-l'))) w.style.zIndex = ++floatZ; // 開いたウィンドウをいちばん手前に
   }
-  window.addEventListener('resize', () => { toolsApply(); memoDraw(); });
+  window.addEventListener('resize', toolsApply);
 
   // ----- iPad・PC：電卓・メモ・試算表・整理事項をウィンドウのように動かす・大きさを変える -----
   // 見出しをドラッグすると右の列から外れ、好きな場所に置ける。位置と大きさは保存し、［配置を元に戻す］で右の列に戻す。
@@ -1630,6 +1671,10 @@
   $app.addEventListener('pointerup', fdragEnd);
   $app.addEventListener('pointercancel', fdragEnd);
   function floatReset(k) {
+    // 列へ戻した道具がほかのタブの裏に隠れないようにする。
+    const returning = (k ? [k] : Object.keys(toolFloat)).find(name =>
+      toolOpen.side[name] && !(name === 'given' && landMq.matches));
+    if (returning) activeSideTool = returning;
     if (k) delete toolFloat[k]; else { floatAll = {}; floatO = ''; floatSync(); }
     local.set('boki.toolsFloat', floatAll);
     toolsApply();
@@ -1693,8 +1738,7 @@
     const t = document.getElementById('tools');
     if (!t) return;
     t.querySelectorAll(`[data-zoom-box="${name}"] .zoom-v`).forEach((b) => { b.textContent = zoom[name] + '%'; });
-    memoFitHeight(); // 電卓の高さが変わるとメモの高さも合わせる
-    memoDraw();
+    layoutToolColumn(t);
   }
 
   function memoShowMode() {
@@ -1705,7 +1749,7 @@
     t.querySelector('#memo-text').hidden = memo.mode !== 'text';
     t.querySelector('[data-memo="undo"]').hidden = memo.mode !== 'hand';
     t.querySelector('[data-zoom-box="memo"]').hidden = memo.mode !== 'text';
-    memoDraw();
+    layoutToolColumn(t);
   }
   function memoCtx(cv) {
     const ctx = cv.getContext('2d');
@@ -1980,6 +2024,11 @@
     const refs = refParts(q);
     return `<div class="tools" id="tools">
         <div class="tools-col">
+          <div class="tool-tabs" role="group" aria-label="表示する道具">
+            <button type="button" data-tool-tab="calc">電卓</button>
+            <button type="button" data-tool-tab="memo">メモ</button>
+            ${refs.map(p => `<button type="button" data-tool-tab="${p.key}">${esc(p.fab)}</button>`).join('')}
+          </div>
           ${calcHtml(q, locked)}
           ${memoHtml()}
           ${refs.map(refHtml).join('')}
@@ -2302,6 +2351,8 @@
     if (e.target.closest('[data-tools-reset]')) { floatReset(); return; }
     const dk = e.target.closest('[data-dock]');
     if (dk) { floatReset(dk.dataset.dock); return; }
+    const tab = e.target.closest('[data-tool-tab]');
+    if (tab) { switchToolTab(tab); return; }
     const tk = e.target.closest('[data-tool]');
     if (tk) {
       if (tk.dataset.tool === fdragK && Date.now() - fdragAt < 350) return;
@@ -2485,7 +2536,7 @@
     if (!box || document.getElementById('modal') || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     if (box.classList.contains('lesson-calc')) {
       if (!box.open || (e.key==='Enter' && e.target.closest('summary,button'))) return;
-    } else if (!toolOpen[toolSide() ? 'side' : 'phone'].calc) return;
+    } else if (!toolOpen[toolSide() ? 'side' : 'phone'].calc || box.matches('.tabbed > :not(.tab-current)')) return;
     const t = e.target, inCalc = box.contains(t);
     if (!inCalc && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
     const map = { '+': '+', '-': '−', '*': '×', '/': '÷', '%': '%', '.': '.', '=': '=', Backspace: 'bs', Delete: 'c', Escape: 'c' };

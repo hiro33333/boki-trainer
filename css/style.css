@@ -747,7 +747,7 @@ main.inner:has(.next-float) { padding-bottom: calc(84px + env(safe-area-inset-bo
 /* iPad 縦など縦長の画面と PC：メモを電卓と同じ高さにする（電卓を隠していても変えない）
    高さ --memo-h は JS（memoFitHeight）が電卓の高さを測って入れる */
 @media (min-width: 641px) and (min-height: 560px) and (orientation: portrait), (min-width: 641px) and (min-height: 560px) and (pointer: fine) {
-  .tools.memo-on .tools-col:has(.memo-tool) { height: auto; }
+  .tools.memo-on .tools-col:not(.tabbed):has(.memo-tool) { height: auto; }
   .tools.memo-on .memo-tool { flex: 0 0 auto; height: var(--memo-h, 360px); min-height: 0; }
   /* 問題の種類や解答後でも電卓の高さを一定にする（見えない「場所取り」を置く） */
   .calc-tool .void { display: block; visibility: hidden; }
@@ -796,6 +796,48 @@ main.inner:has(.next-float) { padding-bottom: calc(84px + env(safe-area-inset-bo
 #gist-status { font-weight: 600; }
 #gist-status.gist-ok { color: #1e7a3c; }
 #gist-status.gist-auth, #gist-status.gist-error { color: #b3261e; }
+/* 右側の列に収まらないときだけ、上部のボタンで表示を切り替える。 */
+.tool-tabs { display: none; }
+@media (min-width: 641px) and (min-height: 560px) {
+  /* 個別表示のときは、資料のために使える空間を優先する。 */
+  .tools.memo-on .tools-col > .memo-tool { flex-shrink: 1; min-height: 200px; }
+  .tools.memo-on .tools-col > .memo-tool .memo-canvas,
+  .tools.memo-on .tools-col > .memo-tool .memo-text { min-height: 80px; }
+  .tools .tools-col > .ref-tool { max-height: calc(100vh - 88px); max-height: calc(100dvh - 88px); }
+  .tools .tools-col.tabbed {
+    height: calc(100vh - 88px); gap: 0; overflow: visible; pointer-events: none; container-type: inline-size;
+  }
+  .tools-col.tabbed > * { pointer-events: auto; }
+  .tools .tools-col.tabbed > .tool:not(.tab-current) { display: none; }
+  .tools-col.tabbed .tool-tabs {
+    display: flex; gap: 4px; padding: 4px; flex: none; flex-wrap: wrap;
+    background: #ede8f8; border: 1px solid #d6c8f0; border-bottom: 0; border-radius: 12px 12px 0 0;
+  }
+  .tool-tabs button {
+    flex: 1 0 auto; padding: 6px 5px; min-height: 40px; border: 0; border-radius: 8px;
+    font: inherit; font-size: 14px; line-height: 1.4; font-weight: 700; color: #503581;
+    background: transparent; cursor: pointer; white-space: nowrap;
+  }
+  .tool-tabs button[aria-pressed="true"] { background: #63439d; color: white; box-shadow: 0 1px 3px #34205a33; }
+  .tools .tools-col.tabbed > .tool.tab-current {
+    display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; height: auto;
+    max-height: none; width: 100%; overflow: hidden; border-radius: 0 0 12px 12px;
+  }
+  .tools .tools-col.tabbed > .memo-tool.tab-current { flex-grow: 1; }
+  .tools .tools-col.tabbed .tool-head { flex: none; position: static; }
+  .tools .tools-col.tabbed .tool-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .tools .tools-col.tabbed .tools-reset { flex: none; margin-top: 8px; }
+  /* 電卓の縮小で列が細くなっても、閉じるボタンと倍率操作を隠さない。 */
+  @container (max-width: 289px) {
+    .tools-col.tabbed .tool-head, .tools-col.tabbed .memo-actions { flex-wrap: wrap; }
+    .tools-col.tabbed .tool-head > :is(.zoom, .seg-mini) { order: 1; margin-left: 0; }
+    .tools-col.tabbed .zoom { max-width: 100%; }
+    .tools-col.tabbed .zoom button { min-width: 0; padding-inline: 7px; }
+    .tools-col.tabbed .seg-mini button { padding-inline: 4px; }
+    .tools-col.tabbed .tool-tabs button { flex: 1 1 40%; }
+  }
+}
+
 /* ---------- iPad・PC：電卓・メモ・試算表・整理事項をウィンドウのように動かす（PC は大きさも変える） ----------
    見出しのドラッグで右の列から外れ（JS が .float と位置・大きさを付ける）、PC は端のドラッグで大きさを変える */
 .rs, .tools-reset, .dock-btn, .dock-ic { display: none; }

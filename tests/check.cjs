@@ -547,6 +547,49 @@ function checkTrialBalancePanel(){
  w.close();
 }
 
+// 実際の高さの判定はブラウザに任せ、ここでは境界値と開閉・入力の保持を確かめる。
+function checkToolTabs(){
+ const {w,$,$$,assert,errors}=setup('large');
+ w.startPractice([w.QUESTIONS.find(q=>q.id==='3-s01')],'決算',false);
+ const col=$('.tools-col');
+ let height=610;
+ Object.defineProperties(col,{
+   clientHeight:{get:()=>height},
+   scrollHeight:{get:()=>col.classList.contains('tabbed')?height:Math.max(height,960)}
+ });
+ const resize=h=>{height=h;w.dispatchEvent(new w.Event('resize'))};
+ const toggle=k=>$('.tool-head[data-tool="'+k+'"] .tool-tg').click();
+ const tab=k=>$('[data-tool-tab="'+k+'"]');
+ const active=k=>{
+   assert(col.classList.contains('tabbed'));
+   assert.deepEqual($$('.tools-col .tab-current .tool-head').map(h=>h.dataset.tool),[k]);
+   assert.equal(tab(k).getAttribute('aria-pressed'),'true');
+   assert(!tab(k).hidden);
+ };
+ toggle('given');resize(610);
+ active('calc');assert(tab('given').hidden);
+ tab('notes').click();active('notes');
+ tab('memo').click();active('memo');
+ $('[data-memo=text]').click();
+ $('#memo-text').value='利息の計算';
+ $('#memo-text').dispatchEvent(new w.Event('input',{bubbles:true}));
+ tab('calc').click();$('[data-calc="7"]').click();$('[data-calc="+"]').click();
+ tab('notes').click();active('notes');tab('calc').click();
+ $('[data-calc="5"]').click();$('[data-calc="="]').click();
+ assert.equal($('.calc-val').textContent,'12');
+ resize(960);assert(!col.classList.contains('tabbed'));
+ assert($('#tools.calc-on.memo-on.notes-on.given-on > .ref-given.slot-l'));
+ resize(1100);assert(!col.classList.contains('tabbed'));
+ resize(610);active('calc');
+ tab('memo').click();active('memo');assert.equal($('#memo-text').value,'利息の計算');
+ toggle('given');assert(!tab('given').hidden);
+ tab('given').click();active('memo');assert($('#tools > .ref-given.slot-l'));
+ toggle('memo');active('calc');
+ assert.equal(errors.length,0);
+ w.close();
+ console.log('OK: tool tabs, restored panels, memo, calculation and independent trial balance');
+}
+
 function checkDesktop(){
  const {w,$,assert,fill,session,click}=setup('large');
 for(let grade of [3,2]){
@@ -722,6 +765,7 @@ checkFloatingAndZero('large');
 checkProblems();
 checkLedger();
 checkTrialBalancePanel();
+checkToolTabs();
 checkSheetGuides();
 checkStudy();
 checkDesktop();
