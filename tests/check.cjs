@@ -1,0 +1,197 @@
+// 開発用。実際の学習記録に触れず、メモリー上のページで試す。
+'use strict';
+process.chdir(require('node:path').resolve(__dirname,'..'));
+function setup(viewport){
+const {JSDOM}=require('jsdom'), fs=require('fs'),assert=require('assert/strict');
+const html=fs.readFileSync('index.html','utf8'),dom=new JSDOM(html,{url:'https://test.invalid/study/',runScripts:'outside-only',pretendToBeVisual:true});
+const w=dom.window,doc=w.document,$=s=>doc.querySelector(s),$$=s=>Array.from(doc.querySelectorAll(s)),session=()=>w.__boki.session();
+// 再現できるよう、乱数列をテストごとに固定する。
+let seed = 1219;
+w.Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+const errors=[];w.addEventListener("error",e=>{errors.push(e.error);console.error("ERROR",e.error.message)});
+w.matchMedia=q=>({matches:viewport==='small'?q.includes('max-width: 640px'):viewport==='large' && (q.includes('min-width') || q.includes('landscape')),addEventListener(){}});w.scrollTo=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};w.HTMLElement.prototype.getContext=()=>null;
+w.localStorage.setItem("boki.stats",'{"test":"intact"}');
+const code=$$('script[src]').map(s=>fs.readFileSync(s.getAttribute('src').split('?')[0],'utf8')).join('\n');
+w.eval(code.replace('window.__boki =','Object.assign(window,{READINGS,accountTerm,check,termsIn,gradeSummary,sheetScore,makeQuestion,finishTest,tickTimer,startPractice,getTut:()=>tut,QUESTIONS,TUTORIALS,CATEGORIES,GLOSSARY});window.__boki ='));
+const click=(act,arg)=>{const sel='[data-act="'+act+'"]'+(arg==null?'':'[data-arg="'+arg+'"]');const el=$(sel); assert.ok(el,'missing '+sel+' in '+$('#app').textContent.trim().slice(0,160));assert(!el.disabled,'disabled '+sel);el.click();assert.equal(errors.length,0)};
+const answer=(q)=>q.type==='choice'?q.answer:q.type==='number'?String(q.answer):q.type==='journal'?{d:q.debit.map(([a,m])=>({a,m:String(m)})),c:q.credit.map(([a,m])=>({a,m:String(m)}))}:q.sections.flatMap(sec=>sec.rows.flat()).filter(c=>c&&typeof c==='object').map(c=>c.s??(c.a===0?'':String(c.a)));
+function fill(q, correct=true) {
+ const a=answer(q);
+ if(q.type==='choice') $$('input[name=opt]')[correct?a:(a+1)%q.options.length].click();
+ if(q.type==='number') $('#num').value=correct?a:'1';
+ if(q.type==='journal') for (const k of ['d','c']){let side='.je-'+k;while ($$(side+' .je-line').length<a[k].length)click('addrow',k);a[k].forEach(({a,m},i)=>{ $$(side+' select')[i].value=a;$$(side+' input')[i].value=correct?m:'1'})}
+ if(q.type==='sheet')$$('.answer-area [data-cell]').forEach((el,i)=>el.value=(correct||i>0)?a[i]:'1');
+}
+
+return {w,doc,$,$$,assert,errors,answer,fill,session,click};
+}
+
+function checkProblems(){
+ const {w,answer,assert}=setup();
+function crossCheck(q) {
+ if(q.grade!==2 || q.type!=='sheet') return;
+ const given=q.given[0].rows.map(row=>row[1]);
+ const [a,b,c,d,e,f,g]=given;
+ const values=q.sections[0].rows.map(row=>row[1].a??row[1].s);
+ const [x,y,z,v,u,h,t,k]=values;
+ const money=q.notes.join('').match(/[¥￥][\d,]+/g)?.map(n=>Number(n.replace(/[^\d]/g,'')))||[];
+ const [m,n,o]=money;
+ const percent=Number(q.notes.join('').match(/(\d+)％/)?.[1]);
+ switch(q.id){
+   case '2-consolidate':
+     assert.equal(x+m,a+b);assert.equal(y+n,c+d);
+     assert.equal(z,o*percent/100);assert.equal(v+z,e);break;
+   case '2-equity':
+     assert.equal(v,a+b+c+d+n-m);assert.equal(x+y+z,v);break;
+   case '2-income':
+     assert.equal(x,b+c-m);assert.equal(z*5,n);
+     assert.equal(h,a-b-c+m-d-z+e-f-g);
+     assert.equal(t,h*3/10);assert.equal(k,h-t);break;
+   case '2-job':
+     assert.equal(u,a+c*(m+n));assert.equal(h,b+d*(m+n));break;
+   case '2-process':
+     assert.equal(u+v,a+b+c+d);
+     assert.equal(y*(e+f),a+c);
+     assert.equal(z*(e+percent*f/100),b+d);break;
+   case '2-profit':
+     assert.equal(y,d*(a-b)-c);
+     assert.equal((a-b)*z,c);assert.equal((a-b)*v,c+m);break;
+   case '2-variance':
+     assert.equal(x,a*c);
+     assert.equal((z==='有利差異'?y:-y)+(u==='有利差異'?v:-v),a*b*c-d*e);break;
+ }
+}
+const names = new Set(w.QUESTIONS.map(q=>q.id));
+assert.equal(names.size,w.QUESTIONS.length);
+assert.equal(new Set(w.GLOSSARY.map(([t])=>t)).size,w.GLOSSARY.length);
+for(const [t,definition] of w.GLOSSARY) assert(w.READINGS[t] && definition,t);
+console.log('Lesson, questions, grade 3, grade 2, sheets, terms',w.TUTORIALS.length, names.size, w.gradeSummary(3).total, w.gradeSummary(2).total, w.QUESTIONS.filter(q=>q.type==='sheet').length,w.GLOSSARY.length);
+let issues = new Map();
+for(const template of w.QUESTIONS){
+ for(let i=0;i<150;i++) {
+  const q=w.makeQuestion(template);
+  try {
+   assert(w.check(q, answer(q)), '拒否 '+JSON.stringify(answer(q)));
+   assert(!w.check(q, null));
+   if(q.type==='journal') {
+    const total=side=>side.reduce((n,line)=>n+Number(line[1]),0);
+    assert.equal(total(q.debit),total(q.credit));
+    for (const [a] of [...q.debit,...q.credit]) assert(w.accountTerm(a)?.reading,'用語が未登録 '+a);
+    assert(q.debit.concat(q.credit).every(([name,n])=>name && Number.isFinite(n)&&n>0),'仕訳金額');
+   }
+   if(q.type==='choice') {
+    assert.equal(new Set(q.options).size,q.options.length);
+    assert(q.options[q.answer]!==undefined);
+   }
+   if(q.type==='sheet') {
+    crossCheck(q);
+    assert.equal(w.sheetScore(q,[]).ok,0);
+    assert(w.sheetScore(q,[]).n>0);
+    assert(!w.sheetScore(q,[]).missed.some(m=>m.includes('undefined')));
+   }
+   assert(!/undefined|NaN|Infinity|\{\w+\}/.test([q.q,q.way,q.exp,q.hint].join(' ')),'置換');
+  } catch(e) {issues.set(q.id,e.message);break;}
+ }
+}
+console.log('Issues',issues.size, Array.from(issues).slice(0,10));
+assert(!issues.size);w.close();
+}
+
+function checkStudy(){
+ const {w,doc,$,$$,assert,errors,answer,fill,session,click}=setup();
+function home(g){$('#logo').click();click('grade',g);}
+for(const t of w.TUTORIALS){
+ home(t.grade);click('tut',t.id);
+ for(let i=0;i<t.steps.length;i++){
+   const step=w.getTut().t.steps[i];
+   for(const x of step.qs){
+     if(x.o){let bad=(x.a+1)%x.o.length;click('tans',bad);assert($('.tq-ng'));click('tans',x.a);}
+     else{$('#tnum').value=String(x.n);click('tnum')}
+   }
+   if(i<t.steps.length-1)click('tnext')
+ }
+ assert($('[data-act=guided]'));click('guided');assert(session().list.every(q=>q.grade===t.grade));assert(session().list.some(q=>q.cat===t.cat));
+}
+console.log('Lessons OK',w.TUTORIALS.length);
+home(3);click('nav','words');$('#word-search').value='売掛金';$('#word-search').dispatchEvent(new w.Event('input',{bubbles:true}));assert($$('.terms dt').some(t=>t.textContent==='売掛金'));
+for (const key of ['うりかけきん','ウリカケキン','ｳﾘｶｹｷﾝ']) {
+  $('#word-search').value=key;
+  $('#word-search').dispatchEvent(new w.Event('input',{bubbles:true}));
+  assert.equal($('.terms dt').textContent,'売掛金');
+}
+const names=w.termsIn(w.makeQuestion(w.QUESTIONS.find(q=>q.id==='3-01'))).map(t=>t.t);console.log('terms',names);assert(names.includes('売掛金')&&names.includes('債権'));
+for(const g of [3,2]){
+ home(g);
+ click('nav','cats');click('points',w.CATEGORIES[g][0].id);click('practice');
+ assert($('.detail-box'));
+ click('skip');assert($('.advice'));home(g);click('review');assert(session().list.length);
+ for(const mode of ['hint','exam','mock']){
+  home(g);click('nav','testSetup');if(mode==='hint') $('input[value=hint]').checked=true;
+  const last=w.localStorage.getItem('study.v2.history');
+  click(mode==='mock'?'startMock':'startTest');const s=session();
+  if(mode==='mock') {assert.equal(s.list.reduce((sum,q)=>sum+q.points,0),100);assert.equal(s.endAt-s.start,g===3?3600000:5400000)}
+  if(mode==='hint')click('hint');
+  for(let i=0;i<s.list.length;i++){
+    assert.equal(s.idx,i);fill(s.list[i]);if(i<s.list.length-1)click('testNext')
+  }
+  click('prev');click('testNext');click('jump',0);click('jump',s.list.length-1);
+  w.finishTest(false);
+  if(session().score!==100)console.log(s.list.map((q,i)=>[i,q.id,session().results[i],s.answers[i]]).filter(r=>!r[2]));
+  assert.equal(session().score,100);
+  console.log('Results OK',g,mode,s.list.length);
+  const next=w.localStorage.getItem('study.v2.history');
+  if(mode==='hint')assert.equal(next,last);else assert.notEqual(next,last);
+  home(g);click('nav','history');if(mode==='mock'){click('one');assert.equal(session().list[0].type,'sheet')}
+ }
+ home(g);click('nav','testSetup');click('startMock');session().endAt=1;w.tickTimer();assert.equal(session().score,0);assert(session().timeup);
+}
+for(const q of w.QUESTIONS) {
+ w.startPractice([q],q.id,false);
+ const x=session().list[0];fill(x);click('submit');assert.ok(session().ok,'incorrect '+q.id);
+ if(x.type==='journal'){
+   const expected=new Set([...x.debit,...x.credit].map(([a])=>a));
+   assert.equal($$('.feedback .definition').length,expected.size);
+   assert.equal($$('.feedback .reading').length,expected.size);
+ }
+ assert(!$('#app').innerHTML.match(/undefined|NaN|\{\w+\}/),q.id);
+ click('next');assert($('.result-card'));
+}
+console.log('All exercises render and score OK',w.QUESTIONS.length);
+assert.equal(w.localStorage.getItem('boki.stats'),'{"test":"intact"}');assert.equal(errors.length,0);
+w.close();
+}
+
+function checkDesktop(){
+ const {w,$,assert,fill,session,click}=setup('large');
+for(let grade of [3,2]){
+ $('#logo').click();click('grade',grade);
+ for (const id of [grade===3?'3-s02':'2-income',grade===3?'3-07':'2-02']) {
+   w.startPractice([w.QUESTIONS.find(q=>q.id===id)],id,false);fill(session().list[0]);click('submit');assert(session().ok);
+ }
+}
+console.log('Large viewport logic OK');w.close()
+}
+
+async function checkReview(){
+ const {w,$,$$,assert,errors,answer,fill,session,click}=setup('small');
+const qById=id=>w.makeQuestion(w.QUESTIONS.find(q=>q.id===id));
+const start=id=>w.startPractice([qById(id)],id,false);
+const modalOk=async()=>{assert($('#modal'));$('#modal [data-m="1"]').click();await Promise.resolve();};
+click('tut','guide-intro');$('#tnum').value='100';click('tnum');click('tnum');click('tshow');click('tnext');$('#logo').click();
+assert($('.spotlight').textContent.includes('続きから'));click('tut','guide-intro');assert.equal(w.getTut().step,1);click('tprev');assert($('.tq.done'));
+start('3-01');fill(session().list[0]);click('addrow','d');$$('.je-d input').at(-1).value='1100';click('submit');assert(!session().answered);await modalOk();$$('.je-d select').at(-1).value='現金';click('submit');assert($('#modal').textContent.includes('重複'));await modalOk();
+start('basic-sale');fill(session().list[0]);$('.je-d select').value='売上';$('.je-c select').value='現金';click('submit');assert($('.advice').textContent.includes('左右'));click('next');click('mistakes');assert.equal(session().list[0].id,'basic-sale');
+start('3-s02');click('skip');assert($('.feedback').textContent.includes('採点（0 /'));assert.equal($$('.feedback .c-ok').length,0);
+let q=session().list[0],a=answer(q),idx=a.indexOf('');const r=w.sheetScore(q,a);assert.equal(r.n,r.ok);a[idx]='300';assert.equal(w.sheetScore(q,a).ok,r.n-1);assert.equal(w.sheetScore(q,[]).ok,0);
+click('next');assert($('.result-card .sheet-summary').textContent.includes('0 /'));click('one');assert.equal(session().list[0].id,'3-s02');
+start('3-96');click('skip');assert($('.why').textContent.includes('移し'));assert(!$('.why').textContent.includes('取消'));
+$('#logo').click();click('nav','testSetup');$('input[name=n][value="20"]').click();assert($('#start-small').textContent.includes('60分'));click('startMock');click('jump',16);fill(session().list[16],false);click('finish');await modalOk();assert(session().score>0&&session().score<35);
+$('#logo').click();click('nav','history');assert($('.sheet-summary'));click('reset');await modalOk();assert.equal(w.gradeSummary(3).done,0);assert.equal(w.localStorage.getItem('boki.stats'),'{"test":"intact"}');
+console.log('OK: resume, duplicate, skip, reverse, redo, partial, submit, reset.');assert.equal(errors.length,0);w.close();
+
+}
+
+checkProblems();
+checkStudy();
+checkDesktop();
+checkReview().catch(error=>{console.error(error);process.exitCode=1;});

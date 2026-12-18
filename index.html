@@ -3,23 +3,27 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>簿記トレーナー</title>
-  <meta name="claude:search" content="日商簿記3級・2級の勉強とテストができる学習アプリ。分野別の要点まとめと練習問題、時間制限つきの模擬テスト、間違えた問題の復習、成績の確認ができる。仕訳問題は勘定科目を選んで金額を入力し、正誤と解説がすぐ表示される。青を基調にしたシンプルなカード型の画面で、スマホでも使える。">
-  <link rel="stylesheet" href="css/style.css?v=20261218-5">
+  <title>簿記トレーナー｜学習版</title>
+  <meta name="theme-color" content="#135c58">
+  <link rel="stylesheet" href="css/style.css?v=2">
+  <link rel="stylesheet" href="css/study.css?v=2">
 </head>
 <body>
   <header class="site-header">
     <div class="inner">
-      <button type="button" id="logo" class="logo">簿記トレーナー</button>
-      <span class="sub">日商簿記 3級・2級 対策</span>
-      <claude-share></claude-share>
+      <button type="button" id="logo" class="logo"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#115c57"/><path d="M6 8q5-1 9 2v15q-4-3-9-2ZM26 8q-5-1-9 2v15q4-3 9-2Z" fill="#fff"/><path fill="#ffbf55" d="M21 6h4v11l-2-2-2 2Z"/></svg>簿記トレーナー</button>
+      <span class="sub">日商簿記 3級・2級</span>
+      <a class="original" href="legacy/index.html" target="_blank" rel="noopener">元の版を開く ↗</a>
     </div>
   </header>
   <main id="app" class="inner"></main>
-  <footer class="site-footer inner" id="sync-note">学習データはこのブラウザ内に保存されます。</footer>
+  <footer class="site-footer inner" id="sync-note">新版の記録はこのブラウザに保存します。元の版の成績には影響しません。</footer>
 
-  <script src="js/data.js?v=20261218-5"></script>
-  <script src="js/tutorial.js?v=20261218-5"></script>
-  <script src="js/app.js?v=20261218-5"></script>
+  <script src="js/data.js?v=2"></script>
+  <script src="js/tutorial.js?v=2"></script>
+  <script src="js/study.js?v=2"></script>
+  <script src="js/accounts.js?v=2"></script>
+  <script src="js/sheets.js?v=2"></script>
+  <script src="js/app.js?v=2"></script>
 </body>
 </html>

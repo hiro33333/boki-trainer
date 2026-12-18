@@ -1,0 +1,1936 @@
+(() => {
+  'use strict';
+
+  // ---------- 保存 ----------
+  // 端末内（localStorage）に保存し、claude.ai 上ではアカウントの db にも同期する。
+  // 苦手リストは「直近の解答が不正解」か「直近5回の解答のうち4割以上が不正解」の問題として stats から求める。
+  const KEYS = { stats: 'boki.stats', history: 'boki.history', grade: 'boki.grade', resetAt: 'boki.resetAt' };
+  const local = {
+    get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 保存できない環境 */ } },
+  };
+  const data = {
+    stats: local.get(KEYS.stats, {}),
+    history: local.get(KEYS.history, []),
+    resetAt: local.get(KEYS.resetAt, 0),
+  };
+
+  function mergeStats(a, b, resetAt) {
+    const r = {};
+    [a, b].forEach((src) => Object.keys(src || {}).forEach((k) => {
+      const v = src[k];
+      if (!v || (v.t || 0) <= resetAt) return;
+      if (!r[k] || (v.t || 0) > (r[k].t || 0)) r[k] = v;
+    }));
+    return r;
+  }
+  function mergeHistory(a, b, resetAt) {
+    const m = new Map();
+    (a || []).concat(b || []).forEach((h) => { if (h && h.date > resetAt) m.set(h.date + '-' + h.grade, h); });
+    return [...m.values()].sort((x, y) => x.date - y.date).slice(-100);
+  }
+  function saveLocal() {
+    local.set(KEYS.stats, data.stats); local.set(KEYS.history, data.history); local.set(KEYS.resetAt, data.resetAt);
+  }
+
+  // --- アカウントへの同期（claude.ai 上で開いたときだけ動く） ---
+  const sync = { db: null, base: '', ready: false, busy: false, again: false, state: 'local' };
+  const docJson = () => JSON.stringify({ stats: data.stats, history: data.history, resetAt: data.resetAt });
+  let lastRemote = '';
+
+  function pushRemote() {
+    gistSchedule();
+    if (!sync.db || !sync.ready) return;
+    if (sync.busy) { sync.again = true; return; }
+    const body = docJson();
+    if (body === lastRemote) return;
+    sync.busy = true;
+    sync.db.doc(sync.base + 'progress').set({ json: body, t: Date.now() })
+      .then(() => { lastRemote = body; setSyncState('synced'); })
+      .catch(() => setSyncState('error'))
+      .then(() => { sync.busy = false; if (sync.again) { sync.again = false; pushRemote(); } });
+  }
+
+  function applyRemote(snap) {
+    let remote = null;
+    if (snap.exists) { try { remote = JSON.parse(snap.data().json); } catch (e) { remote = null; } }
+    if (remote) {
+      lastRemote = snap.data().json;
+      mergeIn(remote);
+    }
+    if (!(snap.metadata && snap.metadata.fromCache)) {
+      sync.ready = true;
+      setSyncState('synced');
+      pushRemote(); // 端末側にしかない記録があれば送る
+    }
+    // 解答中の画面は入力が消えるので描き直さない
+    if (['home', 'cats', 'points', 'history'].includes(state.view)) render();
+  }
+
+  function mergeIn(remote) {
+    data.resetAt = Math.max(data.resetAt || 0, remote.resetAt || 0);
+    data.stats = mergeStats(data.stats, remote.stats, data.resetAt);
+    data.history = mergeHistory(data.history, remote.history, data.resetAt);
+    saveLocal();
+  }
+
+  function setSyncState(s) {
+    sync.state = s;
+    const el = document.getElementById('sync-note');
+    if (!el) return;
+    if (gist.token && !sync.db) { el.textContent = gistText(); return; }
+    el.textContent = {
+      local: '学習データはこのブラウザ内に保存されます（成績画面で、ほかの端末との共有を設定できます）。',
+      loading: '学習データを読み込んでいます…',
+      synced: '学習データはあなたのアカウントに保存され、PCとスマホで共有されます。',
+      error: 'アカウントへの保存に失敗しました。このブラウザ内には保存されています。',
+    }[s];
+  }
+
+  async function startSync() {
+    if (!window.claude || typeof window.claude.use !== 'function') return;
+    try {
+      const [db, user] = await Promise.all([window.claude.use('db'), window.claude.use('user')]);
+      if (!db || !user) return;
+      const id = await user.id();
+      if (!id) return;
+      sync.db = db;
+      sync.base = 'data/users/' + id + '/';
+      setSyncState('loading');
+      const timer = setTimeout(() => { if (!sync.ready) setSyncState('error'); }, 10000);
+      db.doc(sync.base + 'progress').onSnapshot(
+        (snap) => { clearTimeout(timer); applyRemote(snap); },
+        () => { clearTimeout(timer); setSyncState('error'); }
+      );
+    } catch (e) { setSyncState('error'); }
+  }
+
+  // --- GitHub Gist への同期（GitHub Pages 版で、PC・iPhone・iPad の成績を共有する） ---
+  // 各端末に同じトークン（gist 権限のみ）を貼ると、アカウントの非公開 Gist 1つに学習データを保存して統合する。
+  const GIST_KEY = 'boki.gist';
+  const GIST_FILE = 'boki-trainer-progress.json';
+  const gist = Object.assign({ token: '', id: '' }, local.get(GIST_KEY, {}));
+  // expired: トークンが無効・期限切れと分かった（成績画面に新しいトークンの入力欄を出す）
+  const gs = { state: gist.token ? 'pending' : 'off', at: 0, busy: false, again: false, timer: null, expired: false };
+  const viewsSafe = ['home', 'cats', 'points', 'history']; // 描き直しても入力が消えない画面
+
+  function gistApi(path, opt) {
+    opt = opt || {};
+    const headers = { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + gist.token };
+    if (opt.body) headers['Content-Type'] = 'application/json';
+    return fetch('https://api.github.com' + path, Object.assign({}, opt, { headers, cache: 'no-store' })).then((r) => {
+      if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+      return r.json();
+    });
+  }
+  // アカウントの Gist から学習データのファイルを探す（なければ作る）
+  async function gistFind() {
+    for (let page = 1; page <= 10; page++) {
+      const list = await gistApi('/gists?per_page=100&page=' + page);
+      const hit = list.find((g) => g.files && g.files[GIST_FILE]);
+      if (hit) return hit.id;
+      if (list.length < 100) break;
+    }
+    const made = await gistApi('/gists', { method: 'POST', body: JSON.stringify({
+      description: '簿記トレーナーの学習データ（アプリが自動で更新します）', public: false,
+      files: { [GIST_FILE]: { content: docJson() } } }) });
+    return made.id;
+  }
+  async function gistRead() {
+    const g = await gistApi('/gists/' + gist.id);
+    const f = g.files && g.files[GIST_FILE];
+    if (!f) return null;
+    const text = f.truncated ? await fetch(f.raw_url, { cache: 'no-store' }).then((r) => r.text()) : f.content;
+    try { return { text, data: JSON.parse(text) }; } catch (e) { return null; }
+  }
+  // 取得 → 統合 → 変わっていれば書き戻す
+  async function gistSync() {
+    if (!gist.token) return;
+    if (gs.busy) { gs.again = true; return; }
+    clearTimeout(gs.timer);
+    gs.busy = true; gistSet('syncing');
+    try {
+      if (!gist.id) { gist.id = await gistFind(); local.set(GIST_KEY, gist); }
+      let remote;
+      try { remote = await gistRead(); } catch (e) {
+        if (e.status !== 404) throw e; // Gist が消されていたら探し直す
+        gist.id = await gistFind(); local.set(GIST_KEY, gist); remote = await gistRead();
+      }
+      const before = docJson();
+      if (remote) mergeIn(remote.data);
+      const body = docJson();
+      if (!remote || remote.text !== body) {
+        await gistApi('/gists/' + gist.id, { method: 'PATCH', body: JSON.stringify({ files: { [GIST_FILE]: { content: body } } }) });
+      }
+      gs.at = Date.now();
+      gistSet('ok');
+      const revived = gistExpired(false) && state.view === 'history';
+      if (revived || (body !== before && viewsSafe.includes(state.view))) render();
+    } catch (e) {
+      gistSet(e.status === 401 ? 'auth' : 'error');
+      if (e.status === 401 && gistExpired(true) && state.view === 'history') render();
+    }
+    gs.busy = false;
+    if (gs.again) { gs.again = false; gistSync(); }
+  }
+  function gistExpired(v) { // 期限切れの印を付け外しし、変わったら true を返す
+    if (gs.expired === v) return false;
+    gs.expired = v;
+    return true;
+  }
+  function gistSchedule() { // 解答のたびに呼ばれる。続けて解いたときはまとめて送る
+    if (!gist.token) return;
+    clearTimeout(gs.timer);
+    gs.timer = setTimeout(gistSync, 2500);
+    if (gs.state !== 'syncing') gistSet('pending');
+  }
+  function gistText() {
+    const hm = (t) => { const d = new Date(t); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    return {
+      off: '同期していません（この端末のブラウザ内にだけ保存）。',
+      pending: 'GitHub と同期を待っています…',
+      syncing: 'GitHub と同期しています…',
+      ok: `GitHub と同期済み（${gs.at ? hm(gs.at) : ''}）。ほかの端末と成績を共有しています。`,
+      auth: 'GitHub と同期できません。トークンが無効か期限切れです（成績画面で設定し直してください）。',
+      error: 'GitHub と同期できませんでした（通信エラー）。このブラウザ内には保存されています。',
+    }[gs.state];
+  }
+  function gistSet(st) {
+    gs.state = st;
+    const el = document.getElementById('gist-status');
+    if (el) { el.textContent = gistText(); el.className = 'gist-' + st; }
+    setSyncState(sync.state);
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!gist.token) return;
+    if (document.visibilityState === 'hidden') { if (gs.state === 'pending') gistSync(); } // 閉じる前に送る
+    else if (Date.now() - gs.at > 20000) gistSync(); // 戻ってきたらほかの端末の記録を取り込む
+  });
+
+  // ---------- ユーティリティ ----------
+  const $app = document.getElementById('app');
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const nl = (s) => esc(s).replace(/\n/g, '<br>');
+  const fmt = (n) => Number(n).toLocaleString('ja-JP');
+  const parseNum = (s) => {
+    const t = String(s == null ? '' : s).replace(/[,，¥￥円\s]/g, '').replace(/[０-９．]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+    if (t === '' || isNaN(Number(t))) return null;
+    return Number(t);
+  };
+  const shuffle = (arr) => {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  };
+  const catsOf = (g) => CATEGORIES[g];
+  const catName = (g, id) => (catsOf(g).find((c) => c.id === id) || {}).name || id;
+  const typeLabel = { journal: '仕訳', choice: '選択', number: '計算', sheet: '総合' };
+
+  // ---------- 状態 ----------
+  let state = { grade: local.get(KEYS.grade, 3), view: 'home' };
+  let session = null; // 練習・テスト中のデータ
+  let timerId = null;
+  const choiceCache = {}; // 仕訳問題の勘定科目選択肢（問題ごとに固定）
+
+  function go(view, extra) {
+    if (timerId && view !== 'test') { clearInterval(timerId); timerId = null; }
+    state = Object.assign({}, state, { view }, extra || {});
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  // ---------- 成績データ ----------
+  // 問題ごとの記録：a＝解答回数、c＝正解回数（間違えた回数は a−c）、last＝直近の正誤、h＝直近の正誤の並び（'1'正解／'0'間違い、古い→新しい）
+  const RECENT = 5;        // 苦手の判定に使う直近の解答数
+  const WEAK_RATE = 0.4;   // 直近の解答のうち、この割合以上を間違えていれば苦手
+  const recentOf = (st) => (st ? (st.h || (st.last ? '1' : '0')) : ''); // h のない古い記録は直近1回だけで判断
+  const missCount = (st) => recentOf(st).split('').filter((x) => x === '0').length;
+  const missRate = (st) => { const h = recentOf(st); return h ? missCount(st) / h.length : 0; };
+  const isWeak = (st) => !!st && (st.last === false || missRate(st) >= WEAK_RATE);
+  function recordResult(q, ok) {
+    const old = data.stats[q.id], prev = old || { a: 0, c: 0 };
+    data.stats = Object.assign({}, data.stats, {
+      [q.id]: { a: prev.a + 1, c: prev.c + (ok ? 1 : 0), last: ok, h: (recentOf(old) + (ok ? '1' : '0')).slice(-RECENT),
+        t: Math.max(Date.now(), (prev.t || 0) + 1) },
+    });
+    saveLocal();
+    pushRemote();
+  }
+  const wrongList = (g) => QUESTIONS.filter((q) => q.grade === g && data.stats[q.id] && data.stats[q.id].last === false);
+  const weakList = (g) => QUESTIONS.filter((q) => q.grade === g && isWeak(data.stats[q.id]));
+  function gradeSummary(g) {
+    const stats = data.stats;
+    const qs = QUESTIONS.filter((q) => q.grade === g);
+    let a = 0, c = 0, done = 0, mastered = 0;
+    qs.forEach((q) => { const s = stats[q.id]; if (s) { a += s.a; c += s.c; done++; if (s.last) mastered++; } });
+    return { total: qs.length, done, mastered, rate: a ? Math.round((c / a) * 100) : null, wrong: wrongList(g).length, weak: weakList(g).length };
+  }
+  function catSummary(g, cat) {
+    const stats = data.stats;
+    const qs = QUESTIONS.filter((q) => q.grade === g && q.cat === cat);
+    let mastered = 0, a = 0, c = 0, fresh = 0;
+    qs.forEach((q) => { const s = stats[q.id]; if (s) { a += s.a; c += s.c; if (s.last) mastered++; } else fresh++; });
+    return { total: qs.length, mastered, fresh, wrong: qs.length - mastered - fresh, rate: a ? Math.round((c / a) * 100) : null };
+  }
+  // ゲージ：青＝直近の解答が正解、ピンク＝直近の解答が不正解、灰色＝未回答
+  function gaugeHtml(ok, ng, total, cls) {
+    const w = (n) => (total ? (n / total) * 100 : 0);
+    return `<div class="progress gauge ${cls || ''}" title="正解 ${ok}問・間違い ${ng}問・未回答 ${total - ok - ng}問"><div style="width:${w(ok)}%"></div><div class="ng" style="width:${w(ng)}%"></div></div>`;
+  }
+  const gaugeLegend = '<p class="gauge-legend"><span class="lg-ok"></span>正解<span class="lg-ng"></span>間違い<span class="lg-no"></span>未回答<small>（それぞれ直近の解答）</small></p>';
+
+  // ---------- 出題の選び方（問題数・未回答を優先） ----------
+  const PR_KEY = 'boki.practiceOpts';
+  const prOpts = Object.assign({ n: 10, order: 'rand' }, local.get(PR_KEY, {}));
+  // order: 'rand' = ランダム / 'new' = まだ解いていない問題を先に / 'weak' = 未回答と苦手（間違えた問題）を先に
+  //        'worst' = 間違いの割合が多い順（苦手を復習）。足りない分は残りの問題からランダム
+  function pickQuestions(list, n, order) {
+    const first = (f) => shuffle(list.filter(f)).concat(shuffle(list.filter((q) => !f(q))));
+    let out;
+    if (order === 'new') out = first((q) => !data.stats[q.id]);
+    else if (order === 'weak') out = first((q) => !data.stats[q.id] || isWeak(data.stats[q.id]));
+    else if (order === 'worst') {
+      const st = (q) => data.stats[q.id];
+      out = shuffle(list).sort((x, y) => (missRate(st(y)) - missRate(st(x))) || ((st(y).a - st(y).c) - (st(x).a - st(x).c)));
+    } else out = shuffle(list);
+    return n ? out.slice(0, n) : out;
+  }
+  const PR_COUNTS = [5, 10, 20, 0]; // 0 = 全問
+  function practiceOptsHtml() {
+    const seg = (name, items, cur) => `<div class="seg compact">${items.map(([v, label]) =>
+      `<label><input type="radio" name="${name}" value="${v}" ${String(cur) === String(v) ? 'checked' : ''}><span>${label}</span></label>`).join('')}</div>`;
+    return `<div class="card pr-opts">
+      <div class="pr-row"><span class="pr-label">問題数</span>${seg('pn', PR_COUNTS.map((n) => [n, n ? `${n}問` : '全問']), prOpts.n)}</div>
+      <div class="pr-row"><span class="pr-label">出題</span>${seg('po', [['rand', 'ランダム'], ['new', '未回答を優先'], ['weak', '未回答・間違いを優先']], prOpts.order)}</div>
+      <p class="muted small">「未回答を優先」は、まだ解いていない問題から先に出します。「未回答・間違いを優先」は、まだ解いていない問題と、間違えた問題（苦手を復習の対象）を先に出します。足りない分はほかの問題から出します。</p>
+    </div>`;
+  }
+
+  // ---------- 採点 ----------
+  function sumSide(lines) {
+    const m = {};
+    lines.forEach(([acc, amt]) => { if (!acc) return; m[acc] = (m[acc] || 0) + (amt || 0); });
+    Object.keys(m).forEach((k) => { if (m[k] === 0) delete m[k]; });
+    return m;
+  }
+  function sameMap(a, b) {
+    const ka = Object.keys(a), kb = Object.keys(b);
+    return ka.length === kb.length && ka.every((k) => b[k] === a[k]);
+  }
+  function check(q, ans) {
+    if (ans == null) return false;
+    if (q.type === 'journal') {
+      const d = sumSide(ans.d.map((l) => [l.a, parseNum(l.m)]));
+      const c = sumSide(ans.c.map((l) => [l.a, parseNum(l.m)]));
+      return sameMap(d, sumSide(q.debit)) && sameMap(c, sumSide(q.credit));
+    }
+    if (q.type === 'choice') return ans === q.answer;
+    if (q.type === 'number') return parseNum(ans) === q.answer;
+    if (q.type === 'sheet') { const r = sheetScore(q, ans); return r.ok === r.n; }
+    return false;
+  }
+  function isBlank(q, ans) {
+    if (ans == null) return true;
+    if (q.type === 'journal') return !ans.d.concat(ans.c).some((l) => l.a || l.m);
+    if (q.type === 'number') return String(ans).trim() === '';
+    if (q.type === 'sheet') return !ans.some((v) => String(v || '').trim() !== '');
+    return false;
+  }
+
+  // ---------- 総合問題（表に書き込む：財務諸表・勘定記入など） ----------
+  // q.sections の各セル：文字列・数値＝表示だけ / { a: 数値 }＝金額の入力欄 / { s: '科目', opts: [...] }＝選択欄
+  const sheetCells = (q) => q.sections.flatMap((sec) => sec.rows.flat()).filter((c) => c && typeof c === 'object');
+  function sheetCellOk(c, v) {
+    if ('a' in c) return (parseNum(v) || 0) === c.a;
+    return (v || '') === c.s;
+  }
+  function sheetScore(q, ans) {
+    const cells = sheetCells(q);
+    const ok = cells.filter((c, i) => sheetCellOk(c, ans && ans[i])).length;
+    return { ok, n: cells.length };
+  }
+  // 問題の資料（残高試算表など）と決算整理事項
+  function sheetGivenHtml(q) {
+    return givenTablesHtml(q) + notesBoxHtml(q);
+  }
+  function givenTablesHtml(q) {
+    const tbl = (g) => `<div class="sheet-sec"><h4>${esc(g.title)}</h4><table class="sheet given">
+        <thead><tr>${g.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead>
+        <tbody>${g.rows.map((r) => `<tr>${r.map((c) => (typeof c === 'number' ? `<td class="num">${fmt(c)}</td>` : `<td>${esc(c || '')}</td>`)).join('')}</tr>`).join('')}</tbody>
+      </table></div>`;
+    return (q.given || []).map(tbl).join('');
+  }
+  function notesBoxHtml(q) {
+    return q.notes && q.notes.length ? `<div class="sheet-notes"><h4>${esc(q.notesTitle || '決算整理事項')}</h4><ol>${q.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ol></div>` : '';
+  }
+  // 解答欄。mode: 'input'（入力）/ 'result'（採点結果）
+  function sheetHtml(q, ans, mode) {
+    let i = 0;
+    const cell = (c) => {
+      if (c == null || c === '') return '<td></td>';
+      if (typeof c === 'number') return `<td class="num">${fmt(c)}</td>`;
+      if (typeof c === 'string') return `<td>${esc(c)}</td>`;
+      const k = i++, v = ans ? ans[k] : '';
+      if (mode === 'result') {
+        const ok = sheetCellOk(c, v);
+        const shown = 'a' in c ? (parseNum(v) ? fmt(parseNum(v)) : '') : (v || '');
+        const right = 'a' in c ? (c.a ? fmt(c.a) : '（空欄）') : c.s;
+        return `<td class="${'a' in c ? 'num ' : ''}${ok ? 'c-ok' : 'c-ng'}">${ok ? `${esc(shown || '')}<span class="c-mark">◯</span>`
+          : `<span class="c-user">${esc(shown || '未記入')}</span><span class="c-right">${esc(right)}</span>`}</td>`;
+      }
+      if ('a' in c) return `<td class="num"><input class="amt" data-cell="${k}" inputmode="numeric" autocomplete="off" aria-label="金額" value="${esc(v || '')}"></td>`;
+      return `<td><select class="acc" data-cell="${k}" aria-label="勘定科目"><option value="">（選択）</option>${c.opts.map((o) => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></td>`;
+    };
+    return `<div class="sheet-grid">${q.sections.map((sec) => `<div class="sheet-sec ${sec.wide ? 'wide' : ''}"><h4>${esc(sec.title)}</h4>
+        <table class="sheet ${mode}"><thead><tr>${sec.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead>
+        <tbody>${sec.rows.map((r) => `<tr class="${r.total ? 'total' : ''}">${r.map(cell).join('')}</tr>`).join('')}</tbody></table></div>`).join('')}</div>`;
+  }
+
+  // ---------- 入力欄 ----------
+  function accountChoices(q) {
+    const key = q.uid || q.id;
+    if (choiceCache[key]) return choiceCache[key];
+    const correct = [...new Set(q.debit.concat(q.credit).map((l) => l[0]))];
+    const set = new Set(correct.concat(q.dx || []));
+    const pool = COST_CATEGORIES.includes(q.cat) ? ACCOUNTS_COST : (q.grade === 2 ? ACCOUNTS_2 : ACCOUNTS_3);
+    const target = Math.max(8, set.size + 2);
+    for (const a of shuffle(pool)) { if (set.size >= target) break; set.add(a); }
+    const rank = (a) => { const i = ACCOUNT_ORDER.indexOf(a); return i < 0 ? Infinity : i; };
+    choiceCache[key] = [...set].sort((a, b) => (rank(a) - rank(b)) || a.localeCompare(b, 'ja'));
+    return choiceCache[key];
+  }
+
+  function inputHtml(q, ans, locked) {
+    const dis = locked ? 'disabled' : '';
+    if (q.type === 'sheet') return locked ? '' : sheetHtml(q, ans, 'input'); // 解答後は採点結果の表だけを出す
+    if (q.type === 'journal') {
+      const opts = accountChoices(q);
+      // スマホは借方・貸方を縦に並べるので初期行数を減らす（足りなければ「＋」で追加）
+      const n = window.matchMedia('(max-width: 640px)').matches ? 2 : 4;
+      const a = ans || { d: [], c: [] };
+      const line = (l) => `<div class="je-line">
+          <select class="acc" aria-label="勘定科目" ${dis}><option value="">（選択）</option>${opts.map((o) => `<option ${o === l.a ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>
+          <input class="amt" aria-label="金額" inputmode="numeric" autocomplete="off" placeholder="0" value="${esc(l.m || '')}" ${dis}>
+        </div>`;
+      const side = (key, label) => {
+        const lines = a[key].slice();
+        while (lines.length < n) lines.push({ a: '', m: '' });
+        return `<div class="je-side je-${key}" data-side="${key}">
+            <div class="je-head"><span>${label}科目</span><span>金額</span></div>
+            <div class="je-lines">${lines.map(line).join('')}</div>
+            <div class="je-foot">
+              ${locked ? '<span></span>' : `<button class="btn small ghost" data-act="addrow" data-arg="${key}">＋ ${label}の行を追加</button>`}
+              <span class="je-total">合計 <b>0</b></span>
+            </div>
+          </div>`;
+      };
+      return `
+        <div class="jx" id="je">${side('d', '借方')}${side('c', '貸方')}</div>
+        <p class="je-msg" id="je-msg" hidden>借方と貸方の合計が一致していません。</p>
+        <p class="hint">同じ勘定科目は1行にまとめても、分けて入力してもかまいません。</p>`;
+    }
+    if (q.type === 'choice') {
+      return `<div class="options">${q.options.map((o, i) => `
+        <label class="option ${ans === i ? 'selected' : ''}">
+          <input type="radio" name="opt" value="${i}" ${ans === i ? 'checked' : ''} ${dis}>
+          <span class="opt-no">${'アイウエオ'[i]}</span><span>${esc(o)}</span>
+        </label>`).join('')}</div>`;
+    }
+    return `<div class="num-input"><input id="num" class="amt big" inputmode="numeric" autocomplete="off" value="${esc(ans || '')}" ${dis}><span>${esc(q.unit || '')}</span></div>`;
+  }
+
+  function readAnswer(q) {
+    if (q.type === 'sheet') return [...$app.querySelectorAll('.sheet [data-cell]')].map((el) => el.value);
+    if (q.type === 'journal') {
+      const side = (k) => [...$app.querySelectorAll(`#je [data-side="${k}"] .je-line`)]
+        .map((el) => ({ a: el.querySelector('select').value, m: el.querySelector('input').value }));
+      return { d: side('d'), c: side('c') };
+    }
+    if (q.type === 'choice') {
+      const r = $app.querySelector('input[name="opt"]:checked');
+      return r ? Number(r.value) : null;
+    }
+    const el = $app.querySelector('#num');
+    return el ? el.value : '';
+  }
+
+  function entryTable(debit, credit) {
+    const n = Math.max(debit.length, credit.length);
+    let rows = '';
+    for (let i = 0; i < n; i++) {
+      const d = debit[i], c = credit[i];
+      rows += `<tr><td>${d ? esc(d[0]) : ''}</td><td class="num">${d ? fmt(d[1]) : ''}</td><td>${c ? esc(c[0]) : ''}</td><td class="num">${c ? fmt(c[1]) : ''}</td></tr>`;
+    }
+    return `<table class="je result"><thead><tr><th>借方科目</th><th>金額</th><th>貸方科目</th><th>金額</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }
+
+  function correctAnswerHtml(q) {
+    if (q.type === 'journal') return entryTable(q.debit, q.credit);
+    if (q.type === 'choice') return `<p class="ans-text">${'アイウエオ'[q.answer]}．${esc(q.options[q.answer])}</p>`;
+    return `<p class="ans-text">${fmt(q.answer)} ${esc(q.unit || '')}</p>`;
+  }
+
+  function userAnswerHtml(q, ans) {
+    if (isBlank(q, ans)) return '<p class="muted">（未解答）</p>';
+    if (q.type === 'journal') {
+      const pick = (lines) => lines.filter((l) => l.a || l.m).map((l) => [l.a || '—', parseNum(l.m) || 0]);
+      const d = pick(ans.d), c = pick(ans.c);
+      return entryTable(d, c);
+    }
+    if (q.type === 'choice') return `<p class="ans-text">${'アイウエオ'[ans]}．${esc(q.options[ans])}</p>`;
+    const n = parseNum(ans);
+    return `<p class="ans-text">${n == null ? esc(ans) : fmt(n)} ${esc(q.unit || '')}</p>`;
+  }
+
+  function feedbackHtml(q, ans, ok) {
+    return `
+      <div class="feedback ${ok ? 'ok' : 'ng'}">
+        <div class="verdict">${ok ? '◯ 正解' : '✕ 不正解'}</div>
+        ${q.type === 'sheet' ? sheetFeedback(q, ans) : `${ok ? '' : `<div class="fb-block"><h4>あなたの解答</h4>${userAnswerHtml(q, ans)}</div>`}
+        <div class="fb-block"><h4>正解</h4>${correctAnswerHtml(q)}</div>`}
+        ${q.type === 'journal' ? `<div class="fb-block"><h4>仕訳の読み方</h4>${whyHtml(q)}</div>` : ''}
+        <details class="fb-block exp-box" ${ok && !toolSide() ? '' : 'open'}><summary><h4>解説</h4></summary>${expHtml(q.exp)}</details>
+      </div>`;
+  }
+
+  // 解説：「【見出し】」だけの行は見出し、「・」で始まる行は箇条書き、それ以外は段落
+  function expHtml(s) {
+    const lines = String(s || '').split('\n');
+    if (!lines.some((l) => /^【.+】$/.test(l))) return `<p>${nl(s)}</p>`;
+    let html = '', list = [];
+    const flush = () => { if (list.length) { html += `<ul>${list.join('')}</ul>`; list = []; } };
+    lines.forEach((l) => {
+      if (/^【.+】$/.test(l)) { flush(); html += `<h5>${esc(l.slice(1, -1))}</h5>`; }
+      else if (l.startsWith('・')) list.push(`<li>${esc(l.slice(1))}</li>`);
+      else if (l) { flush(); html += `<p>${esc(l)}</p>`; }
+    });
+    flush();
+    return `<div class="exp">${html}</div>`;
+  }
+
+  function sheetFeedback(q, ans) {
+    const r = sheetScore(q, ans);
+    return `<div class="fb-block"><h4>採点（${r.ok} / ${r.n} 箇所正解）</h4>
+        <p class="muted">◯は正解。✕の欄は、上があなたの解答、下が正解です。</p>${sheetHtml(q, ans, 'result')}</div>
+      ${q.entries && q.entries.length ? `<div class="fb-block"><h4>${esc(q.entriesTitle || '決算整理仕訳')}</h4>${q.entries.map((e) => `<div class="entry"><p class="entry-t">${esc(e.t)}</p>${entryTable(e.d, e.c)}</div>`).join('')}</div>` : ''}`;
+  }
+
+  function questionHead(q, label) {
+    return `<div class="q-meta"><span class="tag">${q.grade}級</span><span class="tag">${esc(catName(q.grade, q.cat))}</span><span class="tag type-${q.type}">${typeLabel[q.type]}</span>${label ? `<span class="q-count">${label}</span>` : ''}</div>
+      <div class="q-text">${nl(q.q)}</div>
+      ${q.type === 'sheet' ? sheetGivenHtml(q) : ''}`;
+  }
+
+  // ---------- 画面: ホーム ----------
+  function viewHome() {
+    const g = state.grade;
+    const s = gradeSummary(g);
+    const hist = data.history.filter((h) => h.grade === g);
+    const last = hist[hist.length - 1];
+    return `
+      <section class="hero">
+        <div class="grade-switch">
+          ${[3, 2].map((x) => `<button class="${g === x ? 'active' : ''}" data-act="grade" data-arg="${x}">日商簿記 ${x}級</button>`).join('')}
+        </div>
+        <div class="stats-row">
+          <div class="stat"><div class="stat-v">${s.mastered}<small> / ${s.total}</small></div><div class="stat-l">正解済みの問題</div></div>
+          <div class="stat"><div class="stat-v">${s.rate == null ? '—' : s.rate + '<small>%</small>'}</div><div class="stat-l">正答率（全解答）</div></div>
+          <div class="stat"><div class="stat-v">${last ? last.score + '<small>点</small>' : '—'}</div><div class="stat-l">前回の模擬テスト</div></div>
+        </div>
+        ${gaugeHtml(s.mastered, s.wrong, s.total)}
+        ${gaugeLegend}
+      </section>
+      <section class="menu">
+        <button class="menu-card" data-act="nav" data-arg="cats">
+          <span class="mc-icon">📘</span><span class="mc-title">分野別に学習</span><span class="mc-desc">要点を確認して、分野ごとに練習します。1問ずつ解説が出ます。</span>
+        </button>
+        <button class="menu-card" data-act="nav" data-arg="testSetup">
+          <span class="mc-icon">📝</span><span class="mc-title">模擬テスト</span><span class="mc-desc">全分野からランダムに出題。時間を計って解き、最後にまとめて採点します。</span>
+        </button>
+        <button class="menu-card" data-act="review" ${s.weak ? '' : 'disabled'}>
+          <span class="mc-icon">🔁</span><span class="mc-title">苦手を復習 <span class="badge">${s.weak}</span></span><span class="mc-desc">${s.weak ? `前回間違えた問題と、直近${RECENT}回の解答で${Math.round(WEAK_RATE * 100)}%以上間違えている問題を、間違いの多い順に解きます。正解を重ねて間違いの割合が下がると一覧から外れます。` : '間違えた問題はまだありません。'}</span>
+        </button>
+        <button class="menu-card" data-act="nav" data-arg="history">
+          <span class="mc-icon">📊</span><span class="mc-title">成績</span><span class="mc-desc">分野ごとの正答率と模擬テストの履歴を確認します。</span>
+        </button>
+      </section>`;
+  }
+
+  // ---------- 画面: 分野一覧 ----------
+  function viewCats() {
+    const g = state.grade, gs = gradeSummary(g);
+    return `
+      <div class="page-head"><button class="back" data-act="nav" data-arg="home">← ホーム</button><h2>${g}級　分野別に学習</h2></div>
+      ${practiceOptsHtml()}
+      ${gaugeLegend}
+      <div class="cat-actions"><button class="btn" data-act="practice" data-arg="all">全分野から練習する</button> <span class="muted small">未回答 ${gs.total - gs.done}問</span></div>
+      <div class="cat-list">
+        ${catsOf(g).map((c) => {
+          const s = catSummary(g, c.id);
+          return `<div class="cat-card">
+            <div class="cat-top"><h3>${esc(c.name)}</h3><span class="muted">${s.mastered}/${s.total}問 正解${s.wrong ? `・<span class="ng-t">間違い${s.wrong}問</span>` : ''}${s.rate == null ? '' : `・正答率${s.rate}%`}${s.fresh ? `・未回答${s.fresh}問` : ''}</span></div>
+            ${gaugeHtml(s.mastered, s.wrong, s.total, 'thin')}
+            ${tutLinksHtml(g, c.id)}
+            <div class="cat-btns"><button class="btn ghost small" data-act="points" data-arg="${c.id}">要点を見る</button><button class="btn small" data-act="practice" data-arg="${c.id}">練習する</button></div>
+          </div>`;
+        }).join('')}
+      </div>`;
+  }
+
+  function viewPoints() {
+    const g = state.grade;
+    const c = catsOf(g).find((x) => x.id === state.cat);
+    return `
+      <div class="page-head"><button class="back" data-act="nav" data-arg="cats">← 分野一覧</button><h2>${esc(c.name)}　要点</h2></div>
+      <div class="card"><ul class="points">${c.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>${tutLinksHtml(g, c.id)}</div>
+      <div class="center"><button class="btn" data-act="practice" data-arg="${c.id}">この分野を練習する</button></div>`;
+  }
+
+  // ---------- チュートリアル（js/tutorial.js） ----------
+  // 1ステップずつ説明を読み、問いに答えて進む。答えた結果は画面を離れるまで覚えておく（成績には記録しない）
+  const TUT_KEY = 'boki.tutDone';
+  const tutDone = local.get(TUT_KEY, {}); // 最後のステップまで進んだチュートリアル
+  let tut = null;
+  const tutsOf = (g, cat) => (typeof TUTORIALS === 'undefined' ? [] : TUTORIALS).filter((t) => t.grade === g && t.cat === cat);
+  function tutLinksHtml(g, cat) {
+    const list = tutsOf(g, cat);
+    return list.length ? `<div class="tut-links">${list.map((t) =>
+      `<button class="tut-link" data-act="tut" data-arg="${t.id}">📖 チュートリアル：${esc(t.short)}${tutDone[t.id] ? '<span class="tut-done">✓</span>' : ''}</button>`).join('')}</div>` : '';
+  }
+  function startTutorial(id) {
+    const t = TUTORIALS.find((x) => x.id === id);
+    if (!t) return;
+    tut = { t, step: 0, res: t.steps.map((s) => (s.qs || []).map(() => ({ ok: false, shown: false, wrong: [], tries: 0, val: '' }))) };
+    go('tutorial');
+  }
+  const tutQi = (si) => { const r = tut.res[si]; const i = r.findIndex((x) => !x.ok && !x.shown); return i < 0 ? r.length : i; };
+  const tutStepDone = (si) => tutQi(si) >= tut.res[si].length;
+  // 表示：at より後のステップでは出す。at のステップでは、問いに全部答えたら「新しく出た行」として出す
+  // aq があるものは、そのステップの aq 番目（0から）の問いに答えた時点で出す
+  const tutVis = (o, si, done, qd) => {
+    const at = o ? o.at : null;
+    if (at == null || at < si) return 'on';
+    if (at !== si) return '';
+    if (o.aq != null) return qd > o.aq ? 'new' : '';
+    return done ? 'new' : '';
+  };
+  function tutCell(c, si, done) {
+    let v = c, cls = '';
+    if (c && typeof c === 'object') { const s = tutVis(c, si, done, tutQi(si)); if (!s) return '<td></td>'; v = c.v; if (s === 'new') cls = 'new'; }
+    if (typeof v === 'number') return `<td class="num ${cls}">${fmt(v)}</td>`;
+    return `<td class="${/^[△\d]/.test(v || '') ? 'num ' : ''}${cls}">${esc(v || '')}</td>`;
+  }
+  function tutItemHtml(it, si, done) {
+    if ((it.from != null && si < it.from) || (it.until != null && si > it.until)) return '';
+    const qd = tutQi(si); // このステップで答え終えた問いの数
+    if (it.k === 'note') {
+      return `<div class="sheet-notes"><h4>${esc(it.title)}</h4><ol>${it.items.map((x, i) => `<li class="${it.hl && it.hl[i] === si ? 'tut-use' : ''}">${esc(x)}</li>`).join('')}</ol></div>`;
+    }
+    if (it.k === 'je') {
+      return it.at === si && done ? `<div class="entry tut-je"><p class="entry-t">仕訳：${esc(it.t)}</p>${entryTable(it.d, it.c)}</div>` : '';
+    }
+    if (it.k === 'table') {
+      const rows = it.rows.map((r) => ({ r, s: tutVis(r, si, done, qd) })).filter((x) => x.s);
+      if (!rows.length && it.from == null) return '';
+      const body = rows.map(({ r, s }) => `<tr class="${r.total ? 'total' : ''} ${s === 'new' ? 'new' : ''} ${r.hl && r.hl.includes(si) ? 'tut-use' : ''}">${r.c.map((c) => tutCell(c, si, done)).join('')}</tr>`).join('');
+      const tbl = `<table class="sheet given tut-tbl"><thead><tr>${it.cols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`;
+      return it.fold ? `<details class="tut-fold" ${si <= (it.openUntil || 0) ? 'open' : ''}><summary>${esc(it.title)}</summary>${tbl}</details>`
+        : `<div class="sheet-sec"><h4>${esc(it.title)}</h4>${tbl}</div>`;
+    }
+    // T字の勘定：借方・貸方とも、出ている行を上から詰めて書く（行数は全部書いたときに合わせて枠をそろえる）
+    const side = (lines) => lines.map((l) => ({ l, s: tutVis(l, si, done, qd) })).filter((x) => x.s);
+    const d = side(it.d), c = side(it.c), n = Math.max(it.d.length, it.c.length);
+    const half = (x) => (x ? `<td class="${x.s === 'new' ? 'new' : ''}">${esc(x.l.dt)}</td><td class="${x.s === 'new' ? 'new' : ''}">${esc(x.l.s)}</td><td class="num ${x.s === 'new' ? 'new' : ''}">${fmt(x.l.m)}</td>` : '<td></td><td></td><td></td>');
+    let body = '';
+    for (let i = 0; i < n; i++) body += `<tr>${half(d[i])}${half(c[i]).replace('<td', '<td data-mid')}</tr>`;
+    const ts = it.tot ? tutVis(it.tot, si, done, qd) : '';
+    if (ts) body += `<tr class="total ${ts === 'new' ? 'new' : ''}"><td></td><td>合計</td><td class="num">${fmt(it.tot.m)}</td><td data-mid></td><td>合計</td><td class="num">${fmt(it.tot.m)}</td></tr>`;
+    return `<div class="sheet-sec t-wrap"><h4 class="t-name">${esc(it.name)}</h4><table class="sheet t-acct"><colgroup>${'<col class="c-dt"><col class="c-s"><col class="c-m">'.repeat(2)}</colgroup>
+        <thead><tr><th colspan="3">借方</th><th colspan="3" data-mid>貸方</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  }
+  // 決算の図。答えは問いと共通にし、全問が終わるまでは HTML に入れない。
+  function tutFigHtml(st, done) {
+    const f = st.fig;
+    if (!f) return '';
+    const [first, second] = st.qs.map((q) => {
+      if (!done) return '？';
+      return q.o ? esc(q.o[q.a]) : fmt(q.n);
+    });
+    const figure = (title, body) => `<figure class="tut-fig"><figcaption>${title}</figcaption>${body}</figure>`;
+    const answer = (v) => `<strong class="${done ? 'new' : 'tut-blank'}">${v}</strong>`;
+    const row = (label, value) => `<div class="tut-fig-row"><span>${label}</span><b>${value}</b></div>`;
+    switch (f.k) {
+      case 'cost':
+        return figure('当期に販売できる状態にあった商品', `
+          <div class="tut-stock">
+            <div class="tut-use">${row('期首の商品', fmt(f.opening))}${row('＋ 当期仕入', fmt(f.purchases))}</div>
+            ${row('合計', fmt(f.opening + f.purchases))}
+          </div>
+          <div class="tut-use">${row('− 期末の売れ残り', fmt(f.closing))}</div>
+          <div class="tut-carry">↳ ${answer(first)} として次期へ</div>
+          <div class="tut-fig-result">${row('＝ 売上原価', answer(second))}</div>`);
+      case 'allowance':
+        return figure('貸倒引当金の設定額（棒全体）', `
+          <span class="tut-use">売掛金 ${fmt(f.receivables)} × ${fmt(f.rate)}%</span> ＝ ${answer(first)}
+          <div class="tut-band">
+            <div class="tut-use">今の残高<b>${fmt(f.balance)}</b></div>
+            <div>当期に繰り入れる差額<b>${answer(second)}</b></div>
+          </div>
+          貸借対照表では、設定額を<br>売掛金から差し引いて表示する。`);
+      case 'depreciation':
+        return figure('取得原価を5年に等分して費用にする', `
+          備品の取得原価は <span class="tut-use">${fmt(f.cost)}</span> のまま
+          <div class="tut-band tut-years">
+            <div class="tut-use">前期まで<b>${fmt(f.accumulated)}</b></div>
+            <div>当期<b>${answer(first)}</b></div>
+            <div class="tut-future">まだ費用にしていない分
+              <div><span>1年分</span><span>1年分</span><span>1年分</span></div>
+            </div>
+          </div>
+          <div class="tut-fig-result">整理後の減価償却累計額<br>
+            <span class="tut-use">${fmt(f.accumulated)}</span> ＋ ${answer(first)} ＝ ${answer(second)}
+          </div>`);
+      case 'insurance':
+        return figure(`試算表の保険料 <span class="tut-use">${fmt(f.premium)}</span>`, `
+          <div class="tut-band tut-premium">
+            <div>当期分（費用）<b>${answer(second)}</b></div>
+            <div class="tut-use">次期分<b>${fmt(f.next)}</b></div>
+          </div>
+          <div class="tut-carry-arrow">↓</div>
+          <div class="tut-fig-result">${answer(first)}（資産）として次期へ</div>`);
+      case 'balance':
+        return figure('当期純利益を純資産に加える', `
+          <div class="tut-balance">
+            <div>
+              <b>資産</b>
+              ${f.assets.map(([name, n]) => row(esc(name), fmt(n))).join('')}
+              <div class="tut-net">売掛金と備品は<br>控除後の金額</div>
+            </div>
+            <div>
+              <b>負債</b>${row('買掛金', fmt(f.payables))}
+              <b>純資産</b>${row('資本金', fmt(f.capital))}
+              <div class="tut-retained">繰越利益剰余金
+                <div class="tut-use">${row('試算表', fmt(f.retained))}${row('＋当期純利益', fmt(f.profit))}</div>
+                ＝ ${answer(first)}
+              </div>
+            </div>
+          </div>
+          <div class="tut-totals"><span>資産合計<br>${answer(second)}</span>＝<span>負債・純資産合計<br>${answer(second)}</span></div>`);
+      case 'span': return tutSpanHtml(f, st, figure);
+      case 'post': return tutPostHtml(f, figure);
+      default: return '';
+    }
+  }
+  // 勘定記入の図の値：数・文字、または { q: 問いの番号 }（その問いに答えるまでは「？」、答えたら黄色で答え）
+  function tutFigVal(v, st, unit = '') {
+    if (v == null) return '';
+    if (typeof v === 'object') {
+      const q = st.qs[v.q];
+      return tutQi(tut.step) > v.q
+        ? `<strong class="new">${q.o ? esc(q.o[q.a]) : fmt(q.n)}</strong>${esc(unit)}`
+        : `<strong class="tut-blank">？</strong>${esc(unit)}`;
+    }
+    return `${typeof v === 'number' ? fmt(v) : esc(v)}${esc(unit)}`;
+  }
+  // 期間の図：上から下へ時間が進む。左の列が前期・当期・次期、その右に支払いごとの棒（内訳 segs）を並べる
+  function tutSpanHtml(f, st, figure) {
+    const total = f.axis.reduce((s, a) => s + a.n, 0);
+    let h = '', off = 0;
+    f.axis.forEach((a) => {
+      const rows = `grid-row:${2 + off} / span ${a.n}`;
+      if (a.cur) h += `<div class="tut-span-cur" style="${rows}"></div>`;
+      h += `<div class="tut-span-p" style="${rows}"><b>${esc(a.t)}</b><span>${esc(a.r)}</span></div>`;
+      off += a.n;
+    });
+    f.bars.forEach((b, i) => {
+      h += `<div class="tut-span-h" style="grid-column:${i + 2}">${esc(b.t)}${b.v != null ? `<br>${tutFigVal(b.v, st)}` : ''}</div>`;
+      let at = b.at;
+      b.segs.forEach((s) => {
+        const sub = [s.m != null ? tutFigVal(s.m, st, 'か月') : '', tutFigVal(s.v, st)].filter(Boolean).join(' ');
+        h += `<div class="tut-seg ${s.c || ''}" style="grid-column:${i + 2};grid-row:${2 + at} / span ${s.n}"><span>${esc(s.t)}</span>${sub ? `<span>${sub}</span>` : ''}${s.s ? `<small>${esc(s.s)}</small>` : ''}</div>`;
+        at += s.n;
+      });
+    });
+    const foot = (f.foot || []).map((x) => (typeof x === 'string' ? esc(x) : tutFigVal(x, st))).join('');
+    return figure(esc(f.title), `<div class="tut-span" style="grid-template-columns:4.4em repeat(${f.bars.length}, minmax(0, 1fr));grid-template-rows:auto repeat(${total}, ${f.mh || 12}px)">${h}</div>
+      <p class="tut-span-key"><span class="tut-key use"></span>このステップで見るところ<span class="tut-key dim"></span>当期の費用ではない分</p>
+      ${foot ? `<p class="tut-span-foot">${foot}</p>` : ''}`);
+  }
+  // 転記の図：仕訳1本を、借方の科目の勘定と貸方の科目の勘定に、片側ずつ書き写す。
+  //   rows の各行：acct の勘定の side 側に「dt・desc・m」を書く。qAcct（あれば）に答えるまでは書き先を「？」にして勘定を出さない。
+  //   qSide に答えるまでは書く側を「？」に、qDesc に答えるまでは摘要を「？」にする
+  function tutPostHtml(f, figure) {
+    const qd = tutQi(tut.step);
+    const blank = '<strong class="tut-blank">？</strong>';
+    const accts = f.rows.map((r) => {
+      const head = `<p class="tut-post-from">${esc(r.from)} → ${r.qAcct != null && qd <= r.qAcct ? blank : `<b>${esc(r.acct)}勘定</b>へ`}</p>`;
+      if (r.qAcct != null && qd <= r.qAcct) return head;
+      const desc = qd > r.qDesc ? `<strong class="new">${esc(r.desc)}</strong>` : blank;
+      const cells = `<td class="new">${esc(r.dt)}</td><td class="new">${desc}</td><td class="num new">${fmt(r.m)}</td>`;
+      const none = '<td></td><td></td><td></td>';
+      const row = qd <= r.qSide
+        ? `<tr><td colspan="6" class="tut-post-q">${esc(r.dt)}　${desc}　${fmt(r.m)}　… ${blank} どちら側に書く？</td></tr>`
+        : `<tr>${r.side === 'd' ? cells + none.replace('<td', '<td data-mid') : none + cells.replace('<td', '<td data-mid')}</tr>`;
+      return `${head}<div class="sheet-sec t-wrap"><h4 class="t-name">${esc(r.acct)}</h4><table class="sheet t-acct"><colgroup>${'<col class="c-dt"><col class="c-s"><col class="c-m">'.repeat(2)}</colgroup>
+        <thead><tr><th colspan="3">借方</th><th colspan="3" data-mid>貸方</th></tr></thead><tbody>${row}</tbody></table></div>`;
+    }).join('');
+    return figure('仕訳を勘定に書き写す（転記）', `
+      <p class="tut-post-je">仕訳：${esc(f.je)}</p>${accts}
+      ${f.foot ? `<p class="tut-span-foot">${esc(f.foot)}</p>` : ''}`);
+  }
+  function tutQHtml(q, r, cur) {
+    const ansText = q.o ? q.o[q.a] : `${fmt(q.n)} ${q.u || ''}`;
+    if (r.ok || r.shown) {
+      return `<div class="tq done ${r.ok ? 'ok' : 'shown'}"><p class="tq-t">${esc(q.t)}</p>
+        <p class="tq-a">${r.ok ? '◯ 正解' : '答え'}：${esc(ansText)}</p>${q.ex ? `<p class="tq-ex">${esc(q.ex)}</p>` : ''}</div>`;
+    }
+    if (!cur) return '';
+    const input = q.o
+      ? `<div class="tq-opts">${q.o.map((o, j) => `<button class="btn ghost tq-opt ${r.wrong.includes(j) ? 'wrong' : ''}" data-act="tans" data-arg="${j}" ${r.wrong.includes(j) ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>`
+      : `<div class="num-input tq-num"><input id="tnum" class="amt big" inputmode="numeric" autocomplete="off" aria-label="答え" value="${esc(r.val)}"><span>${esc(q.u || '')}</span><button class="btn" data-act="tnum" id="primary">答える</button></div>`;
+    const ng = r.tries ? `<p class="tq-ng">✕ ちがいます${!q.o && r.val ? `（${esc(r.val)}）` : ''}。${esc(q.hint || 'もう一度考えてみましょう。')}</p>` : '';
+    const show = r.tries >= 2 ? '<button class="link" data-act="tshow">答えを見る</button>' : '';
+    return `<div class="tq cur"><p class="tq-t">${esc(q.t)}</p>${input}${ng}${show}</div>`;
+  }
+  function viewTutorial() {
+    if (!tut) return viewCats();
+    const t = tut.t, si = tut.step, st = t.steps[si], n = t.steps.length, done = tutStepDone(si), qi = tutQi(si), last = si === n - 1;
+    if (last && done && !tutDone[t.id]) { tutDone[t.id] = Date.now(); local.set(TUT_KEY, tutDone); }
+    const qs = (st.qs || []).map((q, i) => tutQHtml(q, tut.res[si][i], i === qi)).join('');
+    const nav = last
+      ? `<div class="btn-row center"><button class="btn ghost" data-act="tprev">← 前へ</button><button class="btn ghost" data-act="tut" data-arg="${t.id}">最初からもう一度</button><button class="btn" data-act="practice" data-arg="${t.cat}">練習問題に進む →</button></div>`
+      : `<div class="btn-row"><button class="btn ghost" data-act="tprev" ${si ? '' : 'disabled'}>← 前へ</button>${done
+        ? '<button class="btn" data-act="tnext" id="primary">次へ →</button>'
+        : '<button class="btn" disabled title="問いに答えると進めます">次へ →</button>'}</div>`;
+    return `
+      <div class="page-head"><button class="back" data-act="nav" data-arg="cats">← 分野一覧</button><h2>${esc(t.title)}</h2></div>
+      <div class="progress thin"><div style="width:${((si + (done ? 1 : 0)) / n) * 100}%"></div></div>
+      <div class="card tut">
+        <div class="q-meta"><span class="tag type-sheet">チュートリアル</span><span class="q-count">ステップ ${si + 1} / ${n}</span></div>
+        <h3 class="tut-step-t">${esc(st.t)}</h3>
+        ${st.goal ? `<p class="tut-goal"><span class="tut-goal-l">このステップでやること</span>${esc(st.goal)}</p>` : ''}
+        ${expHtml(st.text)}
+        ${tutFigHtml(st, done)}
+        <div class="tut-board">${t.board.map((it) => tutItemHtml(it, si, done)).join('')}</div>
+        ${qs ? `<div class="tqs">${qs}</div>` : ''}
+        ${!last && done && (st.qs || []).length ? '<p class="tut-next-note">◯ このステップは完了です。黄色の行が、いま書き加えたところです。</p>' : ''}
+        ${nav}
+      </div>`;
+  }
+  // 答えた後：次の問い（なければ［次へ］）が見えるようにする。PC・iPad では金額の入力欄にカーソルを置く
+  function tutAfterAnswer() {
+    render();
+    const box = $app.querySelector('.tq.cur') || $app.querySelector('.tut-next-note') || $app.querySelector('.tq.done:last-child');
+    if (box) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const inp = $app.querySelector('#tnum');
+    if (inp && toolSide()) inp.focus({ preventScroll: true });
+  }
+
+  // ---------- 練習（1問ずつ採点） ----------
+  function startPractice(list, title, isReview, pick) {
+    if (!list.length) { ask('対象の問題がありません。', 'OK', null); return; }
+    const chosen = pick ? pickQuestions(list, pick.n, pick.order) : shuffle(list);
+    session = { kind: 'practice', title, isReview, list: chosen.map(makeQuestion), idx: 0, ans: null, answered: false, ok: false, correct: 0 };
+    go('practice');
+  }
+
+  function viewPractice() {
+    const s = session;
+    if (s.idx >= s.list.length) {
+      const rate = Math.round((s.correct / s.list.length) * 100);
+      return `
+        <div class="page-head"><h2>${esc(s.title)}　結果</h2></div>
+        <div class="card center result-card">
+          <div class="big-score">${s.correct} / ${s.list.length}</div>
+          <p>正答率 ${rate}%</p>
+          <div class="btn-row"><button class="btn ghost" data-act="nav" data-arg="${s.isReview ? 'home' : 'cats'}">戻る</button><button class="btn" data-act="retry">もう一度</button></div>
+        </div>`;
+    }
+    const q = s.list[s.idx];
+    return `
+      <div class="page-head"><button class="back" data-act="quit">← やめる</button><h2>${esc(s.title)}</h2></div>
+      <div class="progress thin"><div style="width:${(s.idx / s.list.length) * 100}%"></div></div>
+      <div class="card question">
+        ${questionHead(q, `${s.idx + 1} / ${s.list.length}`)}
+        ${s.isReview ? weakNoteHtml(q, s.answered) : ''}
+        ${detailHtml(q, s.detailOpen)}
+        <div class="answer-area">${inputHtml(q, s.ans, s.answered)}</div>
+        ${q.type !== 'choice' ? toolsHtml(q, s.answered, s.answered && nextFab(s)) : s.answered ? `<div class="next-float">${nextFab(s)}</div>` : ''}
+        ${s.answered ? feedbackHtml(q, s.ans, s.ok) : ''}
+        <div class="btn-row">
+          ${s.answered
+            ? `<button class="btn" data-act="next" id="primary">${s.idx + 1 < s.list.length ? '次の問題へ →' : '結果を見る'}</button>`
+            : `<button class="btn ghost" data-act="skip">わからない</button><button class="btn" data-act="submit" id="primary">解答する</button>`}
+        </div>
+      </div>`;
+  }
+
+  // スマホ：解答後、右下の［メモ］［電卓］の上に出す「次の問題へ」（iPad・PCではCSSで隠す）
+  function nextFab(s) {
+    return `<button type="button" class="btn next-fab" data-act="next">${s.idx + 1 < s.list.length ? '次の問題へ →' : '結果を見る'}</button>`;
+  }
+
+  // 苦手を復習：この問題のこれまでの記録と、解答後に一覧に残るかどうか
+  function weakNoteHtml(q, answered) {
+    const st = data.stats[q.id];
+    if (!st) return '';
+    const h = recentOf(st), marks = h.split('').map((x) => `<i class="${x === '1' ? 'm-ok' : 'm-ng'}">${x === '1' ? '○' : '×'}</i>`).join('');
+    const base = `これまで${st.a}回中${st.a - st.c}回間違い・直近${h.length}回：${marks}`;
+    const after = answered ? (isWeak(st) ? '<b class="ng-t">→ 苦手リストに残ります</b>' : '<b class="ok-t">→ 苦手リストから外れました</b>') : '';
+    return `<p class="weak-note">${base} ${after}</p>`;
+  }
+
+  function submitPractice(skip) {
+    const s = session, q = s.list[s.idx];
+    s.ans = skip ? null : readAnswer(q);
+    if (!skip && isBlank(q, s.ans)) { ask('解答を入力してください。わからないときは「わからない」を押すと、正解と解説が表示されます。', 'OK', null); return; }
+    s.ok = check(q, s.ans);
+    if (s.ok) s.correct++;
+    s.answered = true;
+    recordResult(q, s.ok);
+    render();
+    const fb = $app.querySelector('.feedback');
+    if (fb) fb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  // ---------- 詳細解説（分野別学習・苦手復習の問題文の下） ----------
+  function kindOf(a) {
+    return Object.keys(ACCOUNT_KIND).find((k) => ACCOUNT_KIND[k].includes(a)) || null;
+  }
+  function lineMeaning(a, side) {
+    if (ACCOUNT_NOTE[a]) return ACCOUNT_NOTE[a];
+    const dr = side === 'd';
+    return {
+      資産: dr ? '資産の増加' : '資産の減少',
+      負債: dr ? '負債の減少' : '負債の増加',
+      純資産: dr ? '純資産の減少' : '純資産の増加',
+      収益: dr ? '収益の取消し（減少）' : '収益の発生',
+      費用: dr ? '費用の発生' : '費用の取消し（減少）',
+      評価: dr ? '資産のマイナス項目（評価勘定）の減少' : '資産のマイナス項目（評価勘定）の増加',
+      原価: dr ? '原価の発生（集計）' : '原価の振替',
+    }[kindOf(a)] || '';
+  }
+  // 解答後に出す「仕訳の読み方」（正解の各行の分類と増減）
+  function whyHtml(q) {
+    const why = (lines, side) => lines.map(([a, m]) => `<li>
+        <span class="side side-${side}">${side === 'd' ? '借方' : '貸方'}</span>
+        <span class="why-acc"><b>${esc(a)}</b> ${fmt(m)}</span>
+        <span class="why-mean">${esc(lineMeaning(a, side))}</span>
+      </li>`).join('');
+    return `<ul class="why">${why(q.debit, 'd')}${why(q.credit, 'c')}</ul>
+      <p class="rule">資産・費用は借方（左）で増え、負債・純資産・収益は貸方（右）で増えます。</p>`;
+  }
+
+  // 問題文に出てくる用語を用語集から拾う（長い用語に含まれる短い用語は除く）
+  const termCache = {};
+  function termsIn(q) {
+    const key = q.uid || q.id;
+    if (termCache[key]) return termCache[key];
+    const hits = [];
+    const text = q.q + (q.notes || []).join('');
+    GLOSSARY.forEach(([t, d, ...alias]) => {
+      for (const k of [t].concat(alias)) {
+        const i = text.indexOf(k);
+        if (i >= 0) { hits.push({ t, d, i, end: i + k.length }); break; }
+      }
+    });
+    hits.sort((a, b) => (b.end - b.i) - (a.end - a.i));
+    const kept = [];
+    hits.forEach((h) => { if (!kept.some((k) => k.i <= h.i && h.end <= k.end)) kept.push(h); });
+    termCache[key] = kept.sort((a, b) => a.i - b.i);
+    return termCache[key];
+  }
+
+  // 問題文の下の「解き方・用語解説」（正解は含めない）
+  function detailHtml(q, open) {
+    const cat = catsOf(q.grade).find((c) => c.id === q.cat);
+    const terms = termsIn(q);
+    return `<details class="detail-box" ${open ? 'open' : ''}>
+        <summary><h4>解き方・用語解説</h4></summary>
+        <div class="detail-body">
+          ${q.way ? `<h5>解き方</h5><p>${nl(q.way)}</p>` : ''}
+          ${q.hint ? `<h5>公式</h5><p>${nl(q.hint)}</p>` : ''}
+          ${terms.length ? `<h5>用語解説</h5><dl class="terms">${terms.map((t) => `<dt>${esc(t.t)}</dt><dd>${esc(t.d)}</dd>`).join('')}</dl>` : ''}
+          <h5>分野の要点（${esc(cat.name)}）</h5>
+          <ul class="detail-points">${cat.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
+        </div>
+      </details>`;
+  }
+
+  // ---------- ヒント（ヒントあり模擬テスト用） ----------
+  const hintCache = {};
+  function hintsFor(q) {
+    const key = q.uid || q.id;
+    if (hintCache[key]) return hintCache[key];
+    const cat = catsOf(q.grade).find((c) => c.id === q.cat);
+    const hs = [{ title: `分野の要点（${cat.name}）`, html: `<ul>${cat.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` }];
+    if (q.type === 'journal') {
+      const uniq = (ls) => [...new Set(ls.map((l) => l[0]))];
+      const d = uniq(q.debit), c = uniq(q.credit);
+      hs.push({ title: '勘定科目の数', html: `<p>借方は${d.length}つ、貸方は${c.length}つの勘定科目を使います。</p>` });
+      const names = (xs) => xs.map((x) => `「${esc(x)}」`).join('');
+      hs.push({ title: '使う勘定科目', html: `<p>借方：${names(d)}<br>貸方：${names(c)}</p>` });
+    } else if (q.type === 'choice') {
+      const wrong = shuffle(q.options.map((_, i) => i).filter((i) => i !== q.answer)).slice(0, 2).sort();
+      hs.push({ title: '選択肢をしぼる', html: `<p>${wrong.map((i) => `「${'アイウエオ'[i]}」`).join('と')}は不正解です。</p>` });
+    }
+    if (q.hint) hs.push({ title: '考え方', html: `<p>${nl(q.hint)}</p>` });
+    hintCache[key] = hs;
+    return hs;
+  }
+  function hintHtml(q, lv, closed) {
+    const hs = hintsFor(q);
+    return `<div class="hints">
+        ${hs.slice(0, lv).map((h, i) => `<details class="hint-box" data-hint="${i}" ${closed.includes(i) ? '' : 'open'}>
+            <summary><h4>ヒント${i + 1}：${esc(h.title)}</h4></summary>
+            <div class="hint-body">${h.html}</div>
+          </details>`).join('')}
+        ${lv < hs.length ? `<button class="btn small ghost" data-act="hint">ヒント${lv + 1}を見る（全${hs.length}）</button>` : ''}
+      </div>`;
+  }
+
+  // ---------- 道具パネル（電卓・メモ） ----------
+  // iPad・PC：画面右側に電卓、その下にメモ（それぞれ表示/非表示）
+  // スマホ：右下の［メモ］［電卓］ボタンで開閉（CSSの @media と同じ条件）
+  // 総合問題は［試算表］［整理事項］（勘定記入は［資料］）も出し、上へ戻らずに資料を見られるようにする
+  //   （スマホは右下のボタン、iPad・PC は右側の列のメモの下）
+  const toolsMq = window.matchMedia('(min-width: 641px) and (min-height: 560px)');
+  const toolSide = () => toolsMq.matches;
+  const toolOpen = {
+    side: Object.assign({ calc: true, memo: false, given: false, notes: false }, local.get('boki.toolsSide', {})),
+    phone: { calc: false, memo: false, given: false, notes: false },
+  };
+  function toolsApply() {
+    const t = document.getElementById('tools');
+    if (!t) return;
+    const st = toolOpen[toolSide() ? 'side' : 'phone'];
+    floatSync();
+    // 開いていても、この問題にない道具（試算表のない問題の［試算表］など）は開いていない扱いにする
+    const on = (k) => !!st[k] && !!t.querySelector(`.tool-head[data-tool="${k}"]`);
+    const names = ['calc', 'memo', 'given', 'notes'];
+    names.forEach((k) => t.classList.toggle(k + '-on', on(k)));
+    // iPad・PC：右の列から外してウィンドウにした道具（開いているときだけ。閉じると右の列のつまみに戻る）
+    const fl = (k) => canFloat() && on(k) && !!toolFloat[k];
+    // 横向きの画面（iPad 横・PC）：試算表は最初から左に置く（動かすまで。整理事項などは右の列）
+    const sl = (k) => canFloat() && k === 'given' && landMq.matches && on(k) && !toolFloat[k];
+    names.forEach((k) => {
+      const el = toolEl(t, k);
+      if (!el) return;
+      el.classList.toggle('float', fl(k));
+      el.classList.toggle('slot-l', sl(k));
+      if (fl(k)) { floatClamp(toolFloat[k]); floatPlace(el, toolFloat[k], k); }
+      else ['left', 'top', 'width', 'height', 'maxHeight', 'zIndex'].forEach((p) => { el.style[p] = ''; });
+    });
+    // any-on：右の列に開いている道具がある（問題欄の右に列の幅を空ける）
+    const anyOn = names.some((k) => on(k) && !fl(k) && !sl(k));
+    t.classList.toggle('any-on', anyOn);
+    // 左の試算表のぶん、問題欄の左も空ける（問題欄が狭くなりすぎるときは空けずに重ねる）
+    let leftRes = false;
+    if (sl('given')) {
+      const lw = toolEl(t, 'given').offsetWidth;
+      document.documentElement.style.setProperty('--lw', lw + 'px');
+      leftRes = window.innerWidth - (lw + 32) - (anyOn ? t.offsetWidth + 32 : 80) >= 440;
+    }
+    t.classList.toggle('left-res', leftRes);
+    t.classList.toggle('has-float', canFloat() && Object.keys(toolFloat).length > 0);
+    t.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-expanded', String(!!st[b.dataset.tool])));
+    memoFitHeight();
+    memoShowMode();
+  }
+  // iPad 縦・PC：メモの高さを電卓と同じにする（電卓を隠していても同じ高さのまま）。
+  // 電卓とメモが画面に入りきらないときは、電卓の下の残りの高さにする（最低 200px）。
+  // 実際に使うかどうかは CSS の @media で決まる（--memo-h を使う画面だけ効く）
+  function memoFitHeight() {
+    const t = document.getElementById('tools');
+    if (!t || !toolSide() || !t.classList.contains('memo-on') || t.querySelector('.memo-tool.float')) return;
+    const calc = t.querySelector('.calc-tool');
+    const maxH = parseFloat(getComputedStyle(t).maxHeight) || window.innerHeight - 88;
+    if (calc.classList.contains('float')) { // 電卓をウィンドウにしているときは、右の列の上からメモを置く
+      t.style.setProperty('--memo-h', Math.max(200, Math.min(420, maxH - 60)) + 'px');
+      return;
+    }
+    const shown = t.classList.contains('calc-on');
+    if (!shown) t.classList.add('calc-on'); // 隠しているときも一瞬だけ開いた状態にして高さを測る（画面には出ない）
+    const calcH = calc.offsetHeight;
+    if (!shown) t.classList.remove('calc-on');
+    t.style.setProperty('--memo-h', Math.max(200, Math.min(calcH, maxH - calcH - 10)) + 'px');
+  }
+  function toolToggle(name) {
+    const side = toolSide(), st = toolOpen[side ? 'side' : 'phone'];
+    st[name] = !st[name];
+    if (!side && st[name]) Object.keys(st).forEach((k) => { if (k !== name) st[k] = false; }); // スマホは画面が狭いので1つずつ
+    if (side) local.set('boki.toolsSide', toolOpen.side);
+    toolsApply();
+    // iPad・PC：右の列の下のほうにある試算表・整理事項を開いたら、列をスクロールして見えるようにする
+    const t = document.getElementById('tools'), el = t && t.querySelector('.ref-' + name);
+    if (side && st[name] && el && !el.classList.contains('float') && !el.classList.contains('slot-l')) {
+      const top = el.offsetTop - t.offsetTop;
+      t.scrollTop = Math.min(top, Math.max(t.scrollTop, top + el.offsetHeight - t.clientHeight));
+    }
+    const w = t && toolEl(t, name);
+    if (w && (w.classList.contains('float') || w.classList.contains('slot-l'))) w.style.zIndex = ++floatZ; // 開いたウィンドウをいちばん手前に
+  }
+  window.addEventListener('resize', () => { toolsApply(); memoDraw(); });
+
+  // ----- iPad・PC：電卓・メモ・試算表・整理事項をウィンドウのように動かす・大きさを変える -----
+  // 見出しをドラッグすると右の列から外れ、好きな場所に置ける。位置と大きさは保存し、［配置を元に戻す］で右の列に戻す。
+  // PC（マウス）は端（左・右・下・左下・右下）のドラッグで大きさも変えられる（電卓は幅に合わせて倍率を変え、高さは中身に合わせる）。
+  // iPad（指）は動かすだけ（端のつまみは出さない。大きさは右の列にあったときのまま）
+  const floatMq = window.matchMedia('(min-width: 641px) and (min-height: 560px) and (pointer: fine)'); // 大きさを変えられる画面
+  const canFloat = () => toolsMq.matches;
+  // 位置と大きさは画面の向き（縦 p／横 l）ごとに覚える（iPad を回したとき、それぞれの置き方に戻る）
+  const landMq = window.matchMedia('(orientation: landscape)');
+  let floatAll = local.get('boki.toolsFloat', {}) || {};
+  if (!floatAll.p && !floatAll.l) floatAll = Object.keys(floatAll).length ? { l: floatAll } : {}; // 前の形（向きなし）は横向きとして使う
+  let floatO = '', toolFloat = {};
+  function floatSync() {
+    const o = landMq.matches ? 'l' : 'p';
+    if (o !== floatO) { floatO = o; toolFloat = floatAll[o] || (floatAll[o] = {}); }
+  }
+  let floatZ = 40, fdrag = null, fdragAt = 0, fdragK = '';
+  const toolEl = (t, k) => { const h = t.querySelector(`.tool-head[data-tool="${k}"]`); return h && h.closest('.tool'); };
+  const FLOAT_MIN = { w: 220, h: 140 };
+  // 画面の外に出ないようにする（ブラウザの窓を小さくしたときも見出しが画面に残るように）
+  function floatClamp(r) {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    if (r.w) r.w = Math.max(FLOAT_MIN.w, Math.min(r.w, vw - 16));
+    if (r.h) r.h = Math.max(FLOAT_MIN.h, Math.min(r.h, vh - 16));
+    r.x = Math.round(Math.min(Math.max(r.x, 0), vw - Math.min(r.w || 160, 160)));
+    r.y = Math.round(Math.min(Math.max(r.y, 0), vh - 48));
+  }
+  function floatPlace(el, r, k) {
+    if (floatFits(k)) return floatFit(el, r);
+    el.style.left = r.x + 'px';
+    el.style.top = r.y + 'px';
+    if (k !== 'calc') { el.style.width = r.w + 'px'; el.style.height = r.h + 'px'; } // 電卓の幅は倍率で決まる
+  }
+  // iPad の試算表・整理事項：大きさは変えられないので、中身に合わせた大きさにして（CSS）、
+  // 画面からはみ出さないところまで寄せる（はみ出すほど長いときだけ中でスクロール）
+  const floatFits = (k) => !floatMq.matches && (k === 'given' || k === 'notes');
+  function floatFit(el, r) {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    ['width', 'height', 'maxHeight'].forEach((p) => { el.style[p] = ''; });
+    el.style.left = r.x + 'px';
+    el.style.top = r.y + 'px';
+    const w = el.offsetWidth, h = el.offsetHeight;
+    r.x = Math.round(Math.max(0, Math.min(r.x, vw - w - 8)));
+    r.y = Math.round(Math.max(0, Math.min(r.y, vh - h - 8)));
+    el.style.left = r.x + 'px';
+    el.style.top = r.y + 'px';
+    el.style.maxHeight = (vh - r.y - 8) + 'px';
+  }
+  $app.addEventListener('pointerdown', (e) => {
+    if (!canFloat() || e.button !== 0) return;
+    const tool = e.target.closest && e.target.closest('#tools .tool');
+    if (!tool) return;
+    if (tool.classList.contains('float') || tool.classList.contains('slot-l')) tool.style.zIndex = ++floatZ; // 触ったウィンドウを手前に
+    const k = tool.querySelector('.tool-head').dataset.tool;
+    const rs = floatMq.matches && e.target.closest('.rs'), head = e.target.closest('.tool-head');
+    // 隠しているつまみ・見出しのボタンや［閉じる］は動かさない（クリックとして扱う）
+    if (!toolOpen.side[k] || (!rs && (!head || e.target.closest('button, .tool-tg')))) return;
+    const r = tool.getBoundingClientRect();
+    fdrag = { k, tool, el: rs || head, pid: e.pointerId, mode: rs ? rs.dataset.rs : 'move', sx: e.clientX, sy: e.clientY, o: { x: r.left, y: r.top, w: r.width, h: r.height }, moved: false, slop: e.pointerType === 'mouse' ? 5 : 10 };
+    e.preventDefault(); // 文字の選択を始めない
+  });
+  $app.addEventListener('pointermove', (e) => {
+    const d = fdrag;
+    if (!d || e.pointerId !== d.pid) return;
+    const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
+    if (!d.moved) {
+      if (Math.abs(dx) + Math.abs(dy) < d.slop) return; // 少し動かしただけならクリック（開閉）のまま
+      d.moved = true;
+      try { d.el.setPointerCapture(d.pid); } catch (err) { /* 取れなくても動く */ }
+      if (!toolFloat[d.k]) { // 右の列（横向きの試算表は左の置き場所）から外す（今の位置・大きさのまま）
+        toolFloat[d.k] = d.k === 'calc' ? { x: d.o.x, y: d.o.y } : { x: d.o.x, y: d.o.y, w: d.o.w, h: d.o.h };
+        toolsApply();
+      }
+      d.tool.style.zIndex = ++floatZ;
+      document.body.classList.add('tool-dragging', d.mode === 'move' ? 'drag-move' : 'drag-rs-' + d.mode);
+    }
+    const r = toolFloat[d.k], o = d.o, m = d.mode;
+    if (m === 'move') { r.x = o.x + dx; r.y = o.y + dy; }
+    else if (d.k === 'calc') {
+      // 電卓：幅から倍率を決める（左の端を動かしたときは右の端をそのままにする）
+      const tw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tw')) || 326;
+      zoomTo('calc', Math.round(((m.includes('w') ? o.w - dx : o.w + dx) / tw) * 100));
+      if (m.includes('w')) r.x = o.x + o.w - d.tool.getBoundingClientRect().width;
+    } else {
+      if (m.includes('e')) r.w = Math.max(FLOAT_MIN.w, o.w + dx);
+      if (m.includes('w')) { r.w = Math.max(FLOAT_MIN.w, o.w - dx); r.x = o.x + o.w - r.w; }
+      if (m.includes('s')) r.h = Math.max(FLOAT_MIN.h, o.h + dy);
+    }
+    floatClamp(r);
+    floatPlace(d.tool, r, d.k);
+    if (d.k === 'memo' && m !== 'move') memoDraw();
+  });
+  function fdragEnd(e) {
+    const d = fdrag;
+    if (d && e && e.pointerId !== d.pid) return; // 別の指が離れただけ
+    fdrag = null;
+    if (!d || !d.moved) return;
+    document.body.classList.remove('tool-dragging', 'drag-move', 'drag-rs-' + d.mode);
+    local.set('boki.toolsFloat', floatAll);
+    fdragAt = Date.now(); fdragK = d.k; // ドラッグの終わりのクリック（タップ）で、動かした道具を開閉しない
+    toolsApply();
+  }
+  $app.addEventListener('pointerup', fdragEnd);
+  $app.addEventListener('pointercancel', fdragEnd);
+  function floatReset(k) {
+    if (k) delete toolFloat[k]; else { floatAll = {}; floatO = ''; floatSync(); }
+    local.set('boki.toolsFloat', floatAll);
+    toolsApply();
+  }
+  // 端をつかんで大きさを変える場所（PC で開いている道具だけ CSS で出す。iPad は出さない）
+  // ウィンドウの見出しの［右に戻す］（ウィンドウにしているときだけ CSS で出す）
+  // ウィンドウの［元に戻す］（右の列、横向きの試算表は左の置き場所へ）。iPad の試算表・整理事項は文字なしの U ターンの印（CSS で切り替える）
+  const dockHtml = (k) => `<button type="button" class="dock-btn" data-dock="${k}" title="元の場所に戻す" aria-label="元の場所に戻す"><span class="dock-tx">元に戻す</span><svg class="dock-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>`;
+  const rsHtml = () => ['e', 'w', 's', 'se', 'sw'].map((m) => `<span class="rs rs-${m}" data-rs="${m}" aria-hidden="true"></span>`).join('');
+  // スマホでメモにキーボード入力するとき：キーボードで画面の下が隠れるので、
+  // 見えている範囲（visualViewport）にメモを収めて［全部消す］まで見えるようにする
+  const vv = window.visualViewport;
+  let vvFull = vv ? vv.height : 0, vvW = vv ? vv.width : 0;
+  function memoKbFit() {
+    const t = document.getElementById('tools');
+    if (!vv || !t) return;
+    const ta = document.getElementById('memo-text');
+    const typing = !toolSide() && !!ta && document.activeElement === ta;
+    if (vv.width !== vvW) { vvW = vv.width; vvFull = typing ? 0 : vv.height; } // 画面の向きが変わった
+    if (!typing) vvFull = Math.max(vvFull, vv.height);
+    const kb = typing && vv.height < vvFull - 120; // 見える高さが大きく減った＝キーボードが出ている
+    t.classList.toggle('kb', kb);
+    if (kb) {
+      t.style.setProperty('--kb-top', Math.round(vv.offsetTop + 8) + 'px');
+      t.style.setProperty('--kb-h', Math.round(vv.height - 16) + 'px');
+    }
+  }
+  if (vv) { vv.addEventListener('resize', memoKbFit); vv.addEventListener('scroll', memoKbFit); }
+  $app.addEventListener('focusin', memoKbFit);
+  $app.addEventListener('focusout', () => setTimeout(memoKbFit, 0));
+  // ［1つ戻す］［全部消す］などを押してもメモからフォーカスが外れない（キーボードが閉じて位置がずれない）ようにする
+  $app.addEventListener('mousedown', (e) => {
+    if (e.target.closest && e.target.closest('#tools .memo-actions button, #tools .seg-mini button, #tools .zoom button') && document.activeElement && document.activeElement.id === 'memo-text') e.preventDefault();
+  });
+  [toolsMq, landMq].forEach((mq) => { if (mq.addEventListener) mq.addEventListener('change', toolsApply); else if (mq.addListener) mq.addListener(toolsApply); });
+
+  // ----- メモ（手書き／キーボード） -----
+  const touchFirst = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+  const memo = { strokes: [], text: '', mode: local.get('boki.memoMode', null) || (touchFirst ? 'hand' : 'text') };
+  let drawing = null;
+
+  // ----- 電卓・メモの大きさ（倍率ボタン、5%刻み） -----
+  // 電卓は全体を拡大縮小、メモはキーボード入力の文字だけ（手書きは対象外）。
+  // 試算表・整理事項（ref）は中身の表・文章を拡大縮小（2つで同じ倍率。iPad・PC の右の列だけ）。
+  // スマホ・iPad のメモは 100% 未満にすると入力時に画面が勝手に拡大されるので 100% から
+  const ZOOM_MIN = { calc: 50, memo: touchFirst ? 100 : 50, ref: 50 }, ZOOM_MAX = 200;
+  const zoom = Object.assign({ calc: 100, memo: 100, ref: 100 }, local.get('boki.zoom', {}));
+  zoom.memo = Math.max(zoom.memo, ZOOM_MIN.memo);
+  // 倍率は <html> に CSS 変数で入れる（電卓の幅に合わせて問題欄の右の余白も変えるため）
+  const zoomVars = () => { ['calc', 'memo', 'ref'].forEach((n) => document.documentElement.style.setProperty('--' + n + '-z', String(zoom[n] / 100))); };
+  zoomVars();
+  const zoomHtml = (name, label) => `<span class="zoom" data-zoom-box="${name}" role="group" aria-label="${label}の大きさ">
+      <button type="button" data-zoom="${name}:-5" aria-label="${label}を小さく">−</button><button type="button" class="zoom-v" data-zoom="${name}:0" aria-label="${label}の大きさを100%に戻す">${zoom[name]}%</button><button type="button" data-zoom="${name}:5" aria-label="${label}を大きく">＋</button></span>`;
+  function zoomSet(name, d) {
+    zoomTo(name, d === 0 ? 100 : zoom[name] + d);
+  }
+  function zoomTo(name, v) {
+    zoom[name] = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN[name], v));
+    local.set('boki.zoom', zoom);
+    zoomVars();
+    const t = document.getElementById('tools');
+    if (!t) return;
+    t.querySelectorAll(`[data-zoom-box="${name}"] .zoom-v`).forEach((b) => { b.textContent = zoom[name] + '%'; });
+    memoFitHeight(); // 電卓の高さが変わるとメモの高さも合わせる
+    memoDraw();
+  }
+
+  function memoShowMode() {
+    const t = document.getElementById('tools');
+    if (!t) return;
+    t.querySelectorAll('[data-memo="hand"],[data-memo="text"]').forEach((b) => b.classList.toggle('on', b.dataset.memo === memo.mode));
+    t.querySelector('#memo-canvas').hidden = memo.mode !== 'hand';
+    t.querySelector('#memo-text').hidden = memo.mode !== 'text';
+    t.querySelector('[data-memo="undo"]').hidden = memo.mode !== 'hand';
+    t.querySelector('[data-zoom-box="memo"]').hidden = memo.mode !== 'text';
+    memoDraw();
+  }
+  function memoCtx(cv) {
+    const ctx = cv.getContext('2d');
+    const dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = 2.2; ctx.strokeStyle = '#1f2933'; ctx.fillStyle = '#1f2933';
+    return ctx;
+  }
+  // 見えているときにキャンバスの大きさを合わせて全部描き直す
+  function memoDraw() {
+    const cv = document.getElementById('memo-canvas');
+    if (!cv || !cv.offsetWidth) return;
+    const dpr = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const ctx = memoCtx(cv);
+    ctx.clearRect(0, 0, w, h);
+    memo.strokes.forEach((s) => memoStroke(ctx, s, 0));
+  }
+  function memoStroke(ctx, s, from) {
+    if (s.length === 1) { ctx.beginPath(); ctx.arc(s[0][0], s[0][1], 1.3, 0, Math.PI * 2); ctx.fill(); return; }
+    ctx.beginPath();
+    ctx.moveTo(s[Math.max(0, from - 1)][0], s[Math.max(0, from - 1)][1]);
+    for (let i = Math.max(1, from); i < s.length; i++) ctx.lineTo(s[i][0], s[i][1]);
+    ctx.stroke();
+  }
+  function memoAct(k) {
+    if (k === 'hand' || k === 'text') { memo.mode = k; local.set('boki.memoMode', k); memoShowMode(); return; }
+    if (k === 'undo') { memo.strokes.pop(); memoDraw(); return; }
+    if (k === 'clear') {
+      if (memo.mode === 'hand') { memo.strokes = []; memoDraw(); }
+      else { memo.text = ''; const ta = document.getElementById('memo-text'); if (ta) ta.value = ''; }
+    }
+  }
+  const memoPt = (cv, e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  $app.addEventListener('pointerdown', (e) => {
+    const cv = e.target.closest && e.target.closest('#memo-canvas');
+    if (!cv || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault();
+    if (cv.setPointerCapture) cv.setPointerCapture(e.pointerId);
+    drawing = { id: e.pointerId, cv, pts: [memoPt(cv, e)] };
+    memo.strokes.push(drawing.pts);
+    memoStroke(memoCtx(cv), drawing.pts, 0);
+  });
+  $app.addEventListener('pointermove', (e) => {
+    if (!drawing || e.pointerId !== drawing.id) return;
+    e.preventDefault();
+    const n = drawing.pts.length;
+    (e.getCoalescedEvents ? e.getCoalescedEvents() : [e]).forEach((ev) => drawing.pts.push(memoPt(drawing.cv, ev)));
+    if (drawing.pts.length === n) drawing.pts.push(memoPt(drawing.cv, e));
+    memoStroke(memoCtx(drawing.cv), drawing.pts, n);
+  });
+  // iPhone で手書き欄を続けてタップしたとき、文字の選択・拡大・長押しメニューが出ないようにする
+  const memoNoGesture = (e) => { if (e.target.closest && e.target.closest('#memo-canvas')) e.preventDefault(); };
+  ['touchstart', 'touchmove', 'touchend', 'dblclick', 'contextmenu', 'selectstart'].forEach((t) => $app.addEventListener(t, memoNoGesture, { passive: false }));
+  $app.addEventListener('dblclick', (e) => { if (e.target.closest && e.target.closest('#tools') && !e.target.closest('#memo-text')) e.preventDefault(); });
+  const memoEnd = (e) => { if (drawing && e.pointerId === drawing.id) drawing = null; };
+  $app.addEventListener('pointerup', memoEnd);
+  $app.addEventListener('pointercancel', memoEnd);
+
+  function memoHtml() {
+    return `<section class="tool memo-tool" aria-label="メモ">
+        <div class="tool-head" data-tool="memo" role="button" tabindex="0"><h4>メモ</h4>
+          <span class="seg-mini"><button type="button" data-memo="hand">手書き</button><button type="button" data-memo="text">キーボード</button></span>
+          ${dockHtml('memo')}<span class="tool-tg"></span></div>
+        <div class="tool-body">
+          <canvas id="memo-canvas" class="memo-canvas" aria-label="手書きメモ"></canvas>
+          <textarea id="memo-text" class="memo-text" placeholder="計算の途中や気づいたことをメモ" aria-label="メモ">${esc(memo.text)}</textarea>
+          <div class="memo-actions">${zoomHtml('memo', 'メモの文字')}<button type="button" class="btn small ghost" data-memo="undo">1つ戻す</button><button type="button" class="btn small ghost" data-memo="clear">全部消す</button></div>
+        </div>
+        ${rsHtml()}
+      </section>`;
+  }
+
+  // ----- 電卓 -----
+  const calc = { expr: '', prev: '', done: false, err: false };
+  const CALC_OPS = '+−×÷';
+
+  // 式を計算する（×÷を先に計算）。式が空なら null、0で割ったら NaN
+  function calcEval(expr) {
+    const s = expr.replace(/[+−×÷]$/, '');
+    if (!s || s === '−') return null;
+    const parts = s.split(/([+−×÷])/);
+    const val = (t) => { const p = t.endsWith('%'); const n = Number((p ? t.slice(0, -1) : t) || 0); return p ? n / 100 : n; };
+    const terms = [val(parts[0])], ops = [];
+    for (let i = 1; i < parts.length; i += 2) {
+      const op = parts[i], n = val(parts[i + 1]);
+      if (op === '×') terms.push(terms.pop() * n);
+      else if (op === '÷') { if (n === 0) return NaN; terms.push(terms.pop() / n); }
+      else { ops.push(op); terms.push(n); }
+    }
+    let r = terms[0];
+    ops.forEach((op, i) => { r = op === '+' ? r + terms[i + 1] : r - terms[i + 1]; });
+    return Number(r.toFixed(8)); // 0.1+0.2 のような誤差をならす
+  }
+  const calcFmt = (n) => n.toLocaleString('ja-JP', { maximumFractionDigits: 8 });
+  const calcExprFmt = (e) => e.replace(/(\d+)(\.\d*)?/g, (m, i, d) => Number(i).toLocaleString('ja-JP') + (d || ''));
+  const calcToExpr = (n) => (n < 0 ? '−' : '') + String(Math.abs(n));
+
+  function calcKey(k) {
+    if (k === 'put') { calcPut(); return; }
+    if (k === 'c') { Object.assign(calc, { expr: '', prev: '', done: false, err: false }); calcShow(); return; }
+    if (calc.done && k === '=') { calcShow(); return; }
+    if (calc.done) {
+      // 計算後：数字なら新しい計算、演算子なら答えの続きから
+      const keep = CALC_OPS.includes(k) || k === '%';
+      Object.assign(calc, { expr: keep && !calc.err ? calc.expr : '', prev: '', done: false, err: false });
+      if (k === 'bs') { calcShow(); return; }
+    }
+    let e = calc.expr;
+    const cur = (e.match(/[\d.]*%?$/) || [''])[0];
+    const last = e.slice(-1);
+    if (/^\d$/.test(k) || k === '00') {
+      if (cur.endsWith('%') || cur.replace('.', '').length >= 12) return calcShow();
+      if (cur === '0') e = e.slice(0, -1) + (k === '00' ? '0' : k);
+      else e += (k === '00' && cur === '') ? '0' : k;
+    } else if (k === '.') {
+      if (cur.includes('.') || cur.endsWith('%')) return calcShow();
+      e += cur === '' ? '0.' : '.';
+    } else if (CALC_OPS.includes(k)) {
+      if (e === '' || e === '−') e = k === '−' ? '−' : '';
+      else if (CALC_OPS.includes(last)) e = e.slice(0, -1) + k;
+      else e += k;
+    } else if (k === '%') {
+      if (/\d/.test(last)) e += '%';
+    } else if (k === 'bs') {
+      e = e.slice(0, -1);
+    } else if (k === '=') {
+      const r = calcEval(e);
+      if (r == null) return calcShow();
+      calc.prev = calcExprFmt(e) + ' =';
+      calc.done = true;
+      calc.err = isNaN(r);
+      e = calc.err ? '' : calcToExpr(r);
+    }
+    calc.expr = e;
+    calcShow();
+  }
+
+  function calcShow() {
+    const ex = document.getElementById('calc-expr'), v = document.getElementById('calc-val');
+    if (!ex || !v) return;
+    if (calc.done) {
+      ex.textContent = calc.prev;
+      v.textContent = calc.err ? 'エラー（0では割れません）' : calcFmt(calcEval(calc.expr));
+    } else {
+      ex.textContent = calcExprFmt(calc.expr);
+      const cur = (calc.expr.match(/[\d.]*%?$/) || [''])[0];
+      v.textContent = cur ? calcExprFmt(cur) : (calc.expr === '−' ? '−' : '0');
+    }
+    v.classList.toggle('err', calc.err);
+  }
+
+  // 計算結果（計算途中ならそこまでの値）を解答欄に入れる
+  // 仕訳問題では、最後に選んだ金額欄に入れる
+  let calcTarget = null;
+  $app.addEventListener('focusin', (e) => { if (e.target.matches && e.target.matches('#je input.amt, .sheet input.amt')) calcTarget = e.target; });
+  function calcPut() {
+    const je = $app.querySelector('#je') || $app.querySelector('.answer-area .sheet-grid');
+    const el = je ? (calcTarget && je.contains(calcTarget) ? calcTarget : null) : $app.querySelector('#num');
+    const note = document.getElementById('calc-note');
+    if (je && !el) { if (note) note.textContent = '先に、入れたい金額欄をタップしてください。'; return; }
+    const r = calcEval(calc.expr);
+    if (!el || el.disabled || r == null || isNaN(r)) return;
+    if (note) note.textContent = je ? '最後にタップした金額欄に入ります。' : '';
+    el.value = calcFmt(r);
+    el.dispatchEvent(new Event('input', { bubbles: true })); // 貸借の合計を更新
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+  }
+
+  function calcHtml(q, locked) {
+    const je = q.type === 'journal' || q.type === 'sheet';
+    const keys = [['C', 'c', 'fn'], ['⌫', 'bs', 'fn'], ['%', '%', 'fn'], ['÷', '÷', 'op'],
+      '7', '8', '9', ['×', '×', 'op'], '4', '5', '6', ['−', '−', 'op'],
+      '1', '2', '3', ['+', '+', 'op'], '0', '00', '.', ['=', '=', 'eq']];
+    return `<section class="tool calc-tool" id="calc" aria-label="電卓">
+        <div class="tool-head" data-tool="calc" role="button" tabindex="0"><h4>電卓</h4>${zoomHtml('calc', '電卓')}${dockHtml('calc')}<span class="tool-tg"></span></div>
+        <div class="tool-body calc-body">
+          <div class="calc-disp"><div class="calc-expr" id="calc-expr"></div><div class="calc-val" id="calc-val">0</div></div>
+          <div class="calc-keys">${keys.map((k) => {
+            const [label, key, cls] = Array.isArray(k) ? k : [k, k, ''];
+            return `<button type="button" class="${cls}" data-calc="${key}" aria-label="${key === 'bs' ? '1文字消す' : key === 'c' ? 'クリア' : label}">${label}</button>`;
+          }).join('')}</div>
+          <div class="calc-put-row"><button type="button" class="calc-c2" data-calc="c" aria-label="クリア">C</button>${locked ? '<button type="button" class="btn small ghost calc-put void" tabindex="-1" aria-hidden="true" disabled>計算結果を入れる</button>'
+            : `<button type="button" class="btn small ghost calc-put" data-calc="put">${je ? '計算結果を金額欄に入れる' : '計算結果を解答欄に入れる'}</button>`}</div>
+          <!-- .calc-c2：PC だけ「0」の下にもう1つ C を出す（ほかの画面では出さない） -->
+          ${je && !locked ? '<p class="calc-note" id="calc-note">最後にタップした金額欄に入ります。</p>' : '<p class="calc-note void" aria-hidden="true">最後にタップした金額欄に入ります。</p>'}
+          <!-- .void：iPad 縦・PC では見えない形で場所だけ取り、問題の種類や解答後でも電卓の高さを変えない（ほかの画面では出さない） -->
+        </div>
+        ${rsHtml()}
+      </section>`;
+  }
+
+  // 電卓とメモをまとめた道具パネル（位置はCSSで画面に合わせる）
+  // 別の問題に移ったら、電卓とメモを空にする（同じ問題で解答・答え合わせをしたときはそのまま）
+  let toolsQ = null;
+  // スマホの［試算表］［整理事項］：問題文の下の資料と同じものを、それぞれ別のパネルで前面に出す
+  // （パネルの見出しに資料の名前を出すので、中の見出しは CSS で隠す）
+  function refParts(q) {
+    if (q.type !== 'sheet') return [];
+    const parts = [], g = q.given || [];
+    if (g.length) {
+      const name = g.length === 1 ? g[0].title : '問題の資料';
+      parts.push({ key: 'given', name, fab: g.every((x) => x.title.includes('試算表')) ? '試算表' : '資料', html: givenTablesHtml(q) });
+    }
+    if (q.notes && q.notes.length) {
+      const name = q.notesTitle || '決算整理事項';
+      parts.push({ key: 'notes', name, fab: name === '決算整理事項' ? '整理事項' : name, html: notesBoxHtml(q) });
+    }
+    return parts;
+  }
+  function refHtml(p) {
+    return `<section class="tool ref-tool ref-${p.key}" aria-label="${esc(p.name)}">
+        <div class="tool-head" data-tool="${p.key}" role="button" tabindex="0"><h4><span class="nm-long">${esc(p.name)}</span><span class="nm-short">${esc(p.fab)}</span></h4>${zoomHtml('ref', '資料')}${dockHtml(p.key)}<span class="tool-tg"></span></div>
+        <div class="tool-body ref-body${p.key === 'given' && p.name !== '問題の資料' ? ' one' : ''}">${p.html}</div>
+        ${rsHtml()}
+      </section>`;
+  }
+  function toolsHtml(q, locked, next) {
+    if (q !== toolsQ) {
+      toolsQ = q;
+      const has = refParts(q).map((p) => p.key);
+      ['given', 'notes'].forEach((k) => { if (!has.includes(k)) toolOpen.phone[k] = false; });
+      Object.assign(calc, { expr: '', prev: '', done: false, err: false });
+      calcTarget = null;
+      memo.strokes = [];
+      memo.text = '';
+    }
+    const refs = refParts(q);
+    return `<div class="tools" id="tools">
+        ${calcHtml(q, locked)}
+        ${memoHtml()}
+        ${refs.map(refHtml).join('')}
+        <button type="button" class="tools-reset" data-tools-reset>配置を元に戻す</button>
+        ${next || ''}
+        <div class="fab-row">
+          ${refs.map((p) => `<button type="button" class="fab${p.fab.length >= 4 ? ' fab-sm' : ''}" data-tool="${p.key}" aria-label="${esc(p.name)}">${esc(p.fab)}</button>`).join('')}
+          <button type="button" class="fab" data-tool="memo" aria-label="メモ">メモ</button>
+          <button type="button" class="fab" data-tool="calc" aria-label="電卓">電卓</button>
+        </div>
+      </div>`;
+  }
+
+  // ---------- 模擬テスト ----------
+  function viewTestSetup() {
+    const g = state.grade;
+    const total = QUESTIONS.filter((q) => q.grade === g && q.type !== 'sheet').length;
+    const opts = [10, 20, total].filter((n, i, a) => n <= total && a.indexOf(n) === i);
+    return `
+      <div class="page-head"><button class="back" data-act="nav" data-arg="home">← ホーム</button><h2>${g}級　模擬テスト</h2></div>
+      <div class="card">
+        <h3>出題数</h3>
+        <div class="seg" id="seg-n">${opts.map((n, i) => `<label><input type="radio" name="n" value="${n}" ${i === 0 ? 'checked' : ''}><span>${n === total ? `全問（${n}問）` : `${n}問`}</span></label>`).join('')}</div>
+        <h3>制限時間</h3>
+        <div class="seg" id="seg-t">
+          <label><input type="radio" name="t" value="3" checked><span>1問3分</span></label>
+          <label><input type="radio" name="t" value="2"><span>1問2分</span></label>
+          <label><input type="radio" name="t" value="0"><span>なし</span></label>
+        </div>
+        <h3>出題</h3>
+        <div class="seg" id="seg-o">
+          <label><input type="radio" name="o" value="rand" checked><span>ランダム</span></label>
+          <label><input type="radio" name="o" value="new"><span>未回答を優先</span></label>
+          <label><input type="radio" name="o" value="weak"><span>未回答・間違いを優先</span></label>
+        </div>
+        <h3>形式</h3>
+        <div class="seg" id="seg-mode">
+          <label><input type="radio" name="mode" value="exam" checked><span>本番形式</span></label>
+          <label><input type="radio" name="mode" value="hint"><span>ヒントあり</span></label>
+        </div>
+        <p class="muted">全分野から出題します（「〜を優先」を選ぶと、まだ解いていない問題や間違えた問題から先に出します）。70%以上の正解で合格です。<br>「ヒントあり」は練習用で、成績・苦手リスト・テスト履歴には記録されません。</p>
+        <div class="center"><button class="btn" data-act="startTest">テスト開始</button></div>
+      </div>`;
+  }
+
+  function startTest() {
+    const n = Number($app.querySelector('input[name="n"]:checked').value);
+    const t = Number($app.querySelector('input[name="t"]:checked').value);
+    const hint = $app.querySelector('input[name="mode"]:checked').value === 'hint';
+    const order = $app.querySelector('input[name="o"]:checked').value;
+    const list = pickQuestions(QUESTIONS.filter((q) => q.grade === state.grade && q.type !== 'sheet'), n, order).map(makeQuestion); // 数字は出題のたびに変わる
+    session = { kind: 'test', hint, hintLv: list.map(() => 0), hintClosed: list.map(() => []), list, idx: 0, answers: list.map(() => null), start: Date.now(), endAt: t ? Date.now() + t * 60000 * n : null };
+    go('test');
+  }
+
+  function saveTestAnswer() {
+    if (!session || session.kind !== 'test' || state.view !== 'test') return;
+    const q = session.list[session.idx];
+    session.answers[session.idx] = readAnswer(q);
+  }
+
+  function viewTest() {
+    const s = session, q = s.list[s.idx];
+    const answeredCount = s.answers.filter((a, i) => !isBlank(s.list[i], a)).length;
+    return `
+      <div class="test-bar">
+        <span>${state.grade}級 模擬テスト${s.hint ? '（ヒントあり）' : ''}</span>
+        <span>解答済み ${answeredCount}/${s.list.length}</span>
+        <span id="timer" class="timer">${s.endAt ? '' : '時間制限なし'}</span>
+      </div>
+      <div class="qnav">${s.list.map((qq, i) => `<button class="${i === s.idx ? 'cur' : ''} ${isBlank(qq, s.answers[i]) ? '' : 'done'}" data-act="jump" data-arg="${i}">${i + 1}</button>`).join('')}</div>
+      <div class="card question">
+        ${questionHead(q, `第${s.idx + 1}問`)}
+        ${s.hint ? hintHtml(q, s.hintLv[s.idx], s.hintClosed[s.idx]) : ''}
+        <div class="answer-area">${inputHtml(q, s.answers[s.idx], false)}</div>
+        ${q.type !== 'choice' ? toolsHtml(q, false) : ''}
+        <div class="btn-row">
+          <button class="btn ghost" data-act="prev" ${s.idx === 0 ? 'disabled' : ''}>← 前へ</button>
+          ${s.idx + 1 < s.list.length ? '<button class="btn ghost" data-act="tnext">次へ →</button>' : ''}
+          <button class="btn" data-act="finish">提出して採点</button>
+        </div>
+      </div>
+      <div class="center"><button class="link" data-act="abort">テストを中断する</button></div>`;
+  }
+
+  function tickTimer() {
+    const el = document.getElementById('timer');
+    if (!session || !session.endAt) return;
+    const rest = Math.max(0, session.endAt - Date.now());
+    if (el) {
+      const m = Math.floor(rest / 60000), sec = Math.floor((rest % 60000) / 1000);
+      el.textContent = `残り ${m}:${String(sec).padStart(2, '0')}`;
+      el.classList.toggle('warn', rest < 60000);
+    }
+    if (rest <= 0) { saveTestAnswer(); finishTest(true); }
+  }
+
+  function finishTest(timeup) {
+    const s = session;
+    if (timerId) { clearInterval(timerId); timerId = null; }
+    const results = s.list.map((q, i) => check(q, s.answers[i]));
+    const correct = results.filter(Boolean).length;
+    const score = Math.round((correct / s.list.length) * 100);
+    if (!s.hint) { // ヒントありテストは成績・苦手リスト・履歴に記録しない
+      results.forEach((ok, i) => recordResult(s.list[i], ok));
+      data.history = data.history.concat([{ date: Date.now(), grade: state.grade, score, correct, total: s.list.length, sec: Math.round((Date.now() - s.start) / 1000) }]).slice(-100);
+      saveLocal();
+      pushRemote();
+    }
+    closeModal(false);
+    session = Object.assign({}, s, { kind: 'testResult', results, correct, score, timeup });
+    go('testResult');
+  }
+
+  function viewTestResult() {
+    const s = session;
+    const pass = s.score >= 70;
+    const byCat = {};
+    s.list.forEach((q, i) => { const b = byCat[q.cat] || (byCat[q.cat] = { n: 0, c: 0 }); b.n++; if (s.results[i]) b.c++; });
+    return `
+      <div class="page-head"><h2>模擬テスト${s.hint ? '（ヒントあり）' : ''}　結果</h2></div>
+      <div class="card center result-card ${pass ? 'pass' : 'fail'}">
+        ${s.timeup ? '<p class="muted">時間切れのため自動で採点しました。</p>' : ''}
+        ${s.hint ? `<p class="muted">ヒントありのテストなので、成績・苦手リスト・テスト履歴には記録していません。<br>ヒントを使った問題：${s.hintLv.filter((n) => n > 0).length}問</p>` : ''}
+        <div class="big-score">${s.score}<small>点</small></div>
+        <div class="pass-label">${pass ? '合格ライン到達！' : '合格ライン（70点）まであと' + (70 - s.score) + '点'}</div>
+        <p>${s.correct} / ${s.list.length}問 正解</p>
+      </div>
+      <div class="card">
+        <h3>分野別</h3>
+        <table class="simple">${Object.keys(byCat).map((c) => `<tr><td>${esc(catName(state.grade, c))}</td><td class="num">${byCat[c].c}/${byCat[c].n}</td><td class="bar-cell"><div class="progress thin"><div style="width:${(byCat[c].c / byCat[c].n) * 100}%"></div></div></td></tr>`).join('')}</table>
+      </div>
+      <div class="card">
+        <h3>問題ごとの見直し</h3>
+        ${s.list.map((q, i) => `
+          <details class="review-item ${s.results[i] ? 'ok' : 'ng'}">
+            <summary><span class="mark">${s.results[i] ? '◯' : '✕'}</span>第${i + 1}問　${esc(q.q.split('\n')[0].slice(0, 40))}${q.q.length > 40 ? '…' : ''}${s.hint && s.hintLv[i] ? `<span class="tag hint-tag">ヒント${s.hintLv[i]}</span>` : ''}</summary>
+            <div class="review-body">${questionHead(q)}${feedbackHtml(q, s.answers[i], s.results[i])}</div>
+          </details>`).join('')}
+      </div>
+      <div class="btn-row center"><button class="btn ghost" data-act="nav" data-arg="home">ホームへ</button><button class="btn" data-act="nav" data-arg="testSetup">もう一度テスト</button></div>`;
+  }
+
+  // ---------- 成績 ----------
+  function viewHistory() {
+    const g = state.grade;
+    const hist = data.history.filter((h) => h.grade === g).slice().reverse();
+    const d = (t) => { const x = new Date(t); return `${x.getMonth() + 1}/${x.getDate()} ${x.getHours()}:${String(x.getMinutes()).padStart(2, '0')}`; };
+    return `
+      <div class="page-head"><button class="back" data-act="nav" data-arg="home">← ホーム</button><h2>${g}級　成績</h2></div>
+      <div class="card">
+        <h3>分野別の進み具合</h3>
+        <table class="simple">${catsOf(g).map((c) => { const s = catSummary(g, c.id); return `<tr><td>${esc(c.name)}</td><td class="num">${s.mastered}/${s.total}</td><td class="num">${s.rate == null ? '—' : s.rate + '%'}</td><td class="bar-cell">${gaugeHtml(s.mastered, s.wrong, s.total, 'thin')}</td></tr>`; }).join('')}</table>
+        ${gaugeLegend}
+        <p class="muted">「n/m」は直近の解答が正解だった問題の数、％は全解答の正答率です。</p>
+      </div>
+      <div class="card">
+        <h3>模擬テストの履歴</h3>
+        ${hist.length ? `<table class="simple"><tr><th>日時</th><th>得点</th><th>正解</th><th>所要時間</th></tr>${hist.map((h) => `<tr><td>${d(h.date)}</td><td class="num ${h.score >= 70 ? 'pass-t' : ''}">${h.score}点</td><td class="num">${h.correct}/${h.total}</td><td class="num">${Math.floor(h.sec / 60)}分${h.sec % 60}秒</td></tr>`).join('')}</table>` : '<p class="muted">まだ受けていません。</p>'}
+      </div>
+      ${gistCardHtml()}
+      <div class="center"><button class="link danger" data-act="reset">学習データをすべて消去する</button></div>`;
+  }
+  function gistCardHtml() {
+    const head = '<h3>ほかの端末と成績を共有（GitHub）</h3>';
+    const form = (label) => `<div class="gist-form"><input id="gist-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ghp_…"><button class="btn small" data-act="gistOn">${label}</button></div>`;
+    if (gist.token && gs.expired) {
+      return `<div class="card gist-card">${head}
+        <p id="gist-status" class="gist-${gs.state}">${esc(gistText())}</p>
+        <p class="muted small">これまでの成績は、この端末と GitHub の両方に残っています。新しいトークンを貼り付けると、続きから同期します。</p>
+        <ol class="steps">
+          <li><a href="https://github.com/settings/tokens" target="_blank" rel="noopener">GitHub のトークン一覧</a>を開き、期限切れのトークン（boki-trainer）を選んで「Regenerate token」を押します（または<a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=boki-trainer" target="_blank" rel="noopener">新しく作る</a>）。</li>
+          <li>表示されたトークン（ghp_ で始まる文字列）を下に貼り付けて「接続し直す」を押します。</li>
+          <li>古いトークンはほかの端末でも使えなくなっています。ほかの端末でも、同じ新しいトークンを貼り付けてください。</li>
+        </ol>
+        ${form('接続し直す')}
+        <div class="btn-row left"><button class="btn ghost small" data-act="gistOff">この端末の同期をやめる</button></div>
+      </div>`;
+    }
+    if (gist.token) {
+      return `<div class="card gist-card">${head}
+        <p id="gist-status" class="gist-${gs.state}">${esc(gistText())}</p>
+        <p class="muted small">ほかの端末でも同じトークンを貼り付けると、正答率・苦手リスト・テスト履歴が共有されます。解答のたびに自動で保存し、アプリを開いたときに取り込みます。</p>
+        <div class="btn-row left"><button class="btn small" data-act="gistNow">今すぐ同期</button><button class="btn ghost small" data-act="gistOff">この端末の同期をやめる</button></div>
+      </div>`;
+    }
+    return `<div class="card gist-card">${head}
+      <p class="muted">PC・iPhone・iPad で、正答率・苦手リスト・テスト履歴を共有できます（GitHub アカウントを使います）。</p>
+      <ol class="steps">
+        <li><a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=boki-trainer" target="_blank" rel="noopener">GitHub のトークン作成ページ</a>を開き、「gist」だけにチェックが入っていることを確かめ、有効期限（Expiration）を選んで「Generate token」を押します。</li>
+        <li>表示されたトークン（ghp_ で始まる文字列）をコピーして、下に貼り付けて「接続」を押します。トークンはこのとき1回しか表示されないので、ほかの端末用にメモしておいてください。</li>
+        <li>ほかの端末でも同じトークンを貼り付けると、同じデータを共有します。</li>
+      </ol>
+      ${form('接続')}
+      <p class="muted small">学習データは、あなたの GitHub アカウントの非公開（secret）Gist「${GIST_FILE}」に保存されます。トークンはこの端末のブラウザ内にだけ保存されます。</p>
+    </div>`;
+  }
+
+  // ---------- 確認ダイアログ（alert/confirm は埋め込み表示で使えないため自前） ----------
+  let modalDone = null;
+  function ask(message, okLabel, cancelLabel) {
+    closeModal(false);
+    const box = document.createElement('div');
+    box.id = 'modal';
+    box.innerHTML = `<div class="modal-box" role="dialog" aria-modal="true">
+        <p>${esc(message)}</p>
+        <div class="btn-row">
+          ${cancelLabel === null ? '' : `<button class="btn ghost" data-m="0">${esc(cancelLabel || 'キャンセル')}</button>`}
+          <button class="btn" data-m="1">${esc(okLabel || 'OK')}</button>
+        </div></div>`;
+    document.body.appendChild(box);
+    box.querySelector('[data-m="1"]').focus();
+    return new Promise((resolve) => { modalDone = resolve; });
+  }
+  function closeModal(result) {
+    const box = document.getElementById('modal');
+    if (box) box.remove();
+    if (modalDone) { const f = modalDone; modalDone = null; f(result); }
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('#modal [data-m]');
+    if (b) closeModal(b.dataset.m === '1');
+    else if (e.target.id === 'modal') closeModal(false);
+  });
+
+  // ---------- 描画 ----------
+  function render() {
+    const views = { home: viewHome, cats: viewCats, points: viewPoints, practice: viewPractice, testSetup: viewTestSetup, test: viewTest, testResult: viewTestResult, history: viewHistory, tutorial: viewTutorial };
+    $app.innerHTML = (views[state.view] || viewHome)();
+    if (state.view === 'test' && session && session.endAt && !timerId) timerId = setInterval(tickTimer, 500);
+    if (state.view === 'test') tickTimer();
+    updateTotals();
+    toolsApply();
+    calcShow();
+  }
+
+  // 仕訳入力の借方・貸方の合計（正誤は出さず、貸借のずれだけ知らせる）
+  function updateTotals() {
+    const je = $app.querySelector('#je');
+    if (!je) return;
+    const sums = {};
+    je.querySelectorAll('.je-side').forEach((side) => {
+      const sum = [...side.querySelectorAll('input.amt')].reduce((t, i) => t + (parseNum(i.value) || 0), 0);
+      sums[side.dataset.side] = sum;
+      side.querySelector('.je-total b').textContent = fmt(sum);
+    });
+    const off = sums.d > 0 && sums.c > 0 && sums.d !== sums.c;
+    je.classList.toggle('unbalanced', off);
+    $app.querySelector('#je-msg').hidden = !off;
+  }
+  $app.addEventListener('input', (e) => {
+    if (e.target.closest('#je')) updateTotals();
+    if (e.target.id === 'memo-text') memo.text = e.target.value;
+  });
+
+  // ヒントをたたんだ・ひらいた状態を覚えておく（問題を移動して戻っても保つ）
+  $app.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (d.classList && d.classList.contains('detail-box') && session) { session.detailOpen = d.open; return; }
+    if (!d.classList || !d.classList.contains('hint-box') || !session || !session.hintClosed) return;
+    const i = Number(d.dataset.hint);
+    const list = session.hintClosed[session.idx].filter((x) => x !== i);
+    if (!d.open) list.push(i);
+    session.hintClosed[session.idx] = list;
+  }, true);
+
+  // ---------- イベント ----------
+  $app.addEventListener('click', (e) => {
+    const ck = e.target.closest('[data-calc]');
+    if (ck) { calcKey(ck.dataset.calc); return; }
+    const mk = e.target.closest('[data-memo]');
+    if (mk) { memoAct(mk.dataset.memo); return; }
+    const zk = e.target.closest('[data-zoom]');
+    if (zk) { const [n, d] = zk.dataset.zoom.split(':'); zoomSet(n, Number(d)); return; }
+    if (e.target.closest('[data-tools-reset]')) { floatReset(); return; }
+    const dk = e.target.closest('[data-dock]');
+    if (dk) { floatReset(dk.dataset.dock); return; }
+    const tk = e.target.closest('[data-tool]');
+    if (tk) {
+      if (tk.dataset.tool === fdragK && Date.now() - fdragAt < 350) return;
+      if (tk.closest('.tool.float') && !e.target.closest('.tool-tg')) return; // ウィンドウは見出しを押しても閉じない（［閉じる ✕］で閉じる）
+      toolToggle(tk.dataset.tool);
+      return;
+    }
+    const el = e.target.closest('[data-act]');
+    if (!el || el.disabled) return;
+    const act = el.dataset.act, arg = el.dataset.arg;
+    switch (act) {
+      case 'nav': go(arg); break;
+      case 'grade': state.grade = Number(arg); local.set(KEYS.grade, state.grade); render(); break;
+      case 'points': go('points', { cat: arg }); break;
+      case 'practice': {
+        const g = state.grade;
+        const list = QUESTIONS.filter((q) => q.grade === g && (arg === 'all' || q.cat === arg));
+        startPractice(list, arg === 'all' ? `${g}級 全分野` : catName(g, arg), false, prOpts);
+        break;
+      }
+      case 'review': {
+        startPractice(weakList(state.grade), `${state.grade}級 苦手復習`, true, { n: 0, order: 'worst' });
+        break;
+      }
+      case 'addrow': {
+        const box = $app.querySelector(`#je [data-side="${arg}"] .je-lines`);
+        const row = box.querySelector('.je-line').cloneNode(true);
+        row.querySelector('select').value = '';
+        row.querySelector('input').value = '';
+        box.appendChild(row);
+        row.querySelector('select').focus();
+        break;
+      }
+      case 'tut': startTutorial(arg); break;
+      case 'tans': case 'tnum': case 'tshow': {
+        if (!tut) break;
+        const si = tut.step, i = tutQi(si), q = (tut.t.steps[si].qs || [])[i], r = tut.res[si][i];
+        if (!q) break;
+        if (act === 'tshow') r.shown = true;
+        else if (act === 'tans') { const j = Number(arg); if (j === q.a) r.ok = true; else { r.wrong.push(j); r.tries++; } }
+        else {
+          const el = $app.querySelector('#tnum'), v = el ? el.value : '', num = parseNum(v);
+          if (num == null) { if (el) el.focus(); break; }
+          r.val = v;
+          if (num === q.n) r.ok = true; else r.tries++;
+        }
+        tutAfterAnswer();
+        break;
+      }
+      case 'tnext': if (tut && tut.step < tut.t.steps.length - 1) { tut.step++; render(); window.scrollTo(0, 0); } break;
+      case 'tprev': if (tut && tut.step > 0) { tut.step--; render(); window.scrollTo(0, 0); } break;
+      case 'submit': submitPractice(false); break;
+      case 'skip': submitPractice(true); break;
+      case 'next': Object.assign(session, { idx: session.idx + 1, ans: null, answered: false, ok: false, detailOpen: false }); render(); window.scrollTo(0, 0); break;
+      case 'retry': startPractice(session.list, session.title, session.isReview); break;
+      case 'quit': ask('練習を終了しますか？（ここまでの解答は記録されています）', '終了する').then((y) => { if (y) go(session.isReview ? 'home' : 'cats'); }); break;
+      case 'startTest': startTest(); break;
+      case 'hint': saveTestAnswer(); session.hintLv[session.idx]++; render(); break;
+      case 'jump': saveTestAnswer(); session.idx = Number(arg); render(); break;
+      case 'prev': saveTestAnswer(); session.idx--; render(); window.scrollTo(0, 0); break;
+      case 'tnext': saveTestAnswer(); session.idx++; render(); window.scrollTo(0, 0); break;
+      case 'finish': {
+        saveTestAnswer();
+        const blank = session.answers.filter((a, i) => isBlank(session.list[i], a)).length;
+        ask(blank ? `未解答が${blank}問あります。提出して採点しますか？` : '提出して採点しますか？', '提出する').then((y) => { if (y && session && session.kind === 'test') finishTest(false); });
+        break;
+      }
+      case 'abort': ask('テストを中断しますか？（解答は記録されません）', '中断する').then((y) => { if (y && session && session.kind === 'test') { session = null; go('home'); } }); break;
+      case 'gistOn': {
+        const t = ($app.querySelector('#gist-token') || {}).value;
+        if (!t || !t.trim()) return;
+        const prev = gs.expired ? { token: gist.token, id: gist.id } : { token: '', id: '' }; // 期限切れからの接続し直しなら、失敗しても入力欄の画面に戻す
+        Object.assign(gist, { token: t.trim(), id: '' });
+        local.set(GIST_KEY, gist);
+        gs.at = 0; gs.expired = false;
+        render();
+        gistSync().then(() => {
+          if (gs.state === 'auth') {
+            Object.assign(gist, prev); local.set(GIST_KEY, gist);
+            gs.expired = !!prev.token;
+            if (!prev.token) gs.state = 'off';
+            render();
+            ask('トークンが正しくないか、gist の権限がありません。作り直して貼り付けてください。', 'OK', null);
+          } else render();
+        });
+        break;
+      }
+      case 'gistNow': gistSync(); break;
+      case 'gistOff':
+        ask('この端末での同期をやめますか？（この端末と GitHub 上のデータは消えません）', 'やめる').then((y) => {
+          if (!y) return;
+          clearTimeout(gs.timer);
+          Object.assign(gist, { token: '', id: '' }); local.set(GIST_KEY, gist); gs.state = 'off'; gs.expired = false;
+          setSyncState(sync.state); render();
+        });
+        break;
+      case 'reset':
+        ask('すべての学習データ（成績・苦手リスト・テスト履歴）を消去します。よろしいですか？', '消去する').then((y) => {
+          if (!y) return;
+          data.resetAt = Date.now();
+          data.stats = {};
+          data.history = [];
+          saveLocal();
+          pushRemote();
+          render();
+        });
+        break;
+    }
+  });
+
+  // 選択肢のハイライト
+  $app.addEventListener('change', (e) => {
+    if (e.target.name === 'pn' || e.target.name === 'po') {
+      if (e.target.name === 'pn') prOpts.n = Number(e.target.value); else prOpts.order = e.target.value;
+      local.set(PR_KEY, { n: prOpts.n, order: prOpts.order });
+    }
+    if (e.target.name === 'opt') {
+      $app.querySelectorAll('.option').forEach((o) => o.classList.toggle('selected', o.querySelector('input').checked));
+    }
+  });
+
+  // 金額をカンマ区切りに整形
+  $app.addEventListener('focusout', (e) => {
+    if (e.target.classList && e.target.classList.contains('amt')) {
+      const n = parseNum(e.target.value);
+      if (n != null) e.target.value = fmt(n);
+    }
+  });
+
+  // Enterキーで解答・次へ（練習モード）
+  document.addEventListener('keydown', (e) => {
+    if (document.getElementById('modal')) { if (e.key === 'Escape') closeModal(false); return; }
+    if (e.key !== 'Enter' || (state.view !== 'practice' && state.view !== 'tutorial') || e.isComposing) return;
+    if (e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON' || e.target.tagName === 'TEXTAREA' || e.target.closest('#tools')) return;
+    const btn = document.getElementById('primary');
+    if (btn) { e.preventDefault(); if (document.activeElement) document.activeElement.blur(); btn.click(); }
+  });
+
+  // 電卓をキーボードでも操作（入力欄にいるときは入力欄を優先）
+  document.addEventListener('keydown', (e) => {
+    if (e.target.classList && e.target.classList.contains('tool-head') && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault(); toolToggle(e.target.dataset.tool); return;
+    }
+    if (e.target.closest && e.target.closest('[data-zoom]')) return; // 倍率ボタンの Enter はボタンとして押す
+    const box = document.getElementById('calc');
+    if (!box || !toolOpen[toolSide() ? 'side' : 'phone'].calc || document.getElementById('modal') || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const t = e.target, inCalc = box.contains(t);
+    if (!inCalc && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+    const map = { '+': '+', '-': '−', '*': '×', '/': '÷', '%': '%', '.': '.', '=': '=', Backspace: 'bs', Delete: 'c', Escape: 'c' };
+    let k = /^[0-9]$/.test(e.key) ? e.key : map[e.key];
+    if (e.key === 'Enter') { if (!inCalc) return; k = '='; }
+    if (!k) return;
+    e.preventDefault();
+    calcKey(k);
+  });
+
+  window.addEventListener('beforeunload', (e) => {
+    if (state.view === 'test') { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  document.getElementById('logo').addEventListener('click', () => {
+    if (state.view === 'test') return;
+    session = null;
+    go('home');
+  });
+
+  // 動作確認用（画面には影響しない）
+  window.__boki = { session: () => session };
+
+  render();
+  setSyncState('local');
+  startSync();
+  if (gist.token) gistSync();
+})();
