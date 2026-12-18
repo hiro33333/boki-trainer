@@ -29,7 +29,9 @@
     (a || []).concat(b || []).forEach((h) => { if (h && h.date > resetAt) m.set(h.date + '-' + h.grade, h); });
     return [...m.values()].sort((x, y) => x.date - y.date).slice(-100);
   }
+  const progress = createProgressView(true, data);
   function saveLocal() {
+    progress.refresh();
     local.set(KEYS.stats, data.stats); local.set(KEYS.history, data.history); local.set(KEYS.resetAt, data.resetAt);
   }
 
@@ -248,25 +250,21 @@
   const missRate = (st) => { const h = recentOf(st); return h ? missCount(st) / h.length : 0; };
   const isWeak = (st) => !!st && (st.last === false || missRate(st) >= WEAK_RATE);
   function recordResult(q, ok) {
-    const old = data.stats[q.id], prev = old || { a: 0, c: 0 };
-    data.stats = Object.assign({}, data.stats, {
-      [q.id]: { a: prev.a + 1, c: prev.c + (ok ? 1 : 0), last: ok, h: (recentOf(old) + (ok ? '1' : '0')).slice(-RECENT),
-        t: Math.max(Date.now(), (prev.t || 0) + 1) },
-    });
+    data.stats[q.id] = progress.record(q.id, ok);
     saveLocal();
     pushRemote();
   }
-  const wrongList = (g) => QUESTIONS.filter((q) => q.grade === g && data.stats[q.id] && data.stats[q.id].last === false);
-  const weakList = (g) => QUESTIONS.filter((q) => q.grade === g && isWeak(data.stats[q.id]));
+  const wrongList = (g) => QUESTIONS.filter((q) => q.grade === g && progress.stats[q.id] && progress.stats[q.id].last === false);
+  const weakList = (g) => QUESTIONS.filter((q) => q.grade === g && isWeak(progress.stats[q.id]));
   function gradeSummary(g) {
-    const stats = data.stats;
+    const stats = progress.stats;
     const qs = QUESTIONS.filter((q) => q.grade === g);
     let a = 0, c = 0, done = 0, mastered = 0;
     qs.forEach((q) => { const s = stats[q.id]; if (s) { a += s.a; c += s.c; done++; if (s.last) mastered++; } });
     return { total: qs.length, done, mastered, rate: a ? Math.round((c / a) * 100) : null, wrong: wrongList(g).length, weak: weakList(g).length };
   }
   function catSummary(g, cat) {
-    const stats = data.stats;
+    const stats = progress.stats;
     const qs = QUESTIONS.filter((q) => q.grade === g && q.cat === cat);
     let mastered = 0, a = 0, c = 0, fresh = 0;
     qs.forEach((q) => { const s = stats[q.id]; if (s) { a += s.a; c += s.c; if (s.last) mastered++; } else fresh++; });
@@ -287,10 +285,10 @@
   function pickQuestions(list, n, order) {
     const first = (f) => shuffle(list.filter(f)).concat(shuffle(list.filter((q) => !f(q))));
     let out;
-    if (order === 'new') out = first((q) => !data.stats[q.id]);
-    else if (order === 'weak') out = first((q) => !data.stats[q.id] || isWeak(data.stats[q.id]));
+    if (order === 'new') out = first((q) => !progress.stats[q.id]);
+    else if (order === 'weak') out = first((q) => !progress.stats[q.id] || isWeak(progress.stats[q.id]));
     else if (order === 'worst') {
-      const st = (q) => data.stats[q.id];
+      const st = (q) => progress.stats[q.id];
       out = shuffle(list).sort((x, y) => (missRate(st(y)) - missRate(st(x))) || ((st(y).a - st(y).c) - (st(x).a - st(x).c)));
     } else out = shuffle(list);
     return n ? out.slice(0, n) : out;
@@ -561,6 +559,7 @@
     const g = state.grade, gs = gradeSummary(g);
     return `
       <div class="page-head"><button class="back" data-act="nav" data-arg="home">← ホーム</button><h2>${g}級　分野別に学習</h2></div>
+      ${progress.panel(g)}
       ${practiceOptsHtml()}
       ${gaugeLegend}
       <div class="cat-actions"><button class="btn" data-act="practice" data-arg="all">全分野から練習する</button> <span class="muted small">未回答 ${gs.total - gs.done}問</span></div>
@@ -595,7 +594,7 @@
   function tutLinksHtml(g, cat) {
     const list = tutsOf(g, cat);
     return list.length ? `<div class="tut-links">${list.map((t) =>
-      `<button class="tut-link" data-act="tut" data-arg="${t.id}">📖 チュートリアル：${esc(t.short)}${tutDone[t.id] ? '<span class="tut-done">✓</span>' : ''}</button>`).join('')}</div>` : '';
+      `<button class="tut-link" data-act="tut" data-arg="${t.id}">📖 チュートリアル：${esc(t.short)}${progress.completed(t.id, tutDone) ? '<span class="tut-done">✓</span>' : ''}</button>`).join('')}</div>` : '';
   }
   function startTutorial(id) {
     const t = TUTORIALS.find((x) => x.id === id);
@@ -872,7 +871,7 @@
 
   // 苦手を復習：この問題のこれまでの記録と、解答後に一覧に残るかどうか
   function weakNoteHtml(q, answered) {
-    const st = data.stats[q.id];
+    const st = progress.stats[q.id];
     if (!st) return '';
     const h = recentOf(st), marks = h.split('').map((x) => `<i class="${x === '1' ? 'm-ok' : 'm-ng'}">${x === '1' ? '○' : '×'}</i>`).join('');
     const base = `これまで${st.a}回中${st.a - st.c}回間違い・直近${h.length}回：${marks}`;
@@ -1633,6 +1632,7 @@
     const d = (t) => { const x = new Date(t); return `${x.getMonth() + 1}/${x.getDate()} ${x.getHours()}:${String(x.getMinutes()).padStart(2, '0')}`; };
     return `
       <div class="page-head"><button class="back" data-act="nav" data-arg="home">← ホーム</button><h2>${g}級　成績</h2></div>
+      ${progress.panel(g)}
       <div class="card">
         <h3>分野別の進み具合</h3>
         <table class="simple">${catsOf(g).map((c) => { const s = catSummary(g, c.id); return `<tr><td>${esc(c.name)}</td><td class="num">${s.mastered}/${s.total}</td><td class="num">${s.rate == null ? '—' : s.rate + '%'}</td><td class="bar-cell">${gaugeHtml(s.mastered, s.wrong, s.total, 'thin')}</td></tr>`; }).join('')}</table>
@@ -1644,10 +1644,10 @@
         ${hist.length ? `<table class="simple"><tr><th>日時</th><th>得点</th><th>正解</th><th>所要時間</th></tr>${hist.map((h) => `<tr><td>${d(h.date)}</td><td class="num ${h.score >= 70 ? 'pass-t' : ''}">${h.score}点</td><td class="num">${h.correct}/${h.total}</td><td class="num">${Math.floor(h.sec / 60)}分${h.sec % 60}秒</td></tr>`).join('')}</table>` : '<p class="muted">まだ受けていません。</p>'}
       </div>
       ${gistCardHtml()}
-      <div class="center"><button class="link danger" data-act="reset">学習データをすべて消去する</button></div>`;
+      <div class="center"><button class="link danger" data-act="reset">旧版の成績とテスト履歴を消去する</button></div>`;
   }
   function gistCardHtml() {
-    const head = '<h3>ほかの端末と成績を共有（GitHub）</h3>';
+    const head = '<h3>ほかの端末と旧版の成績を共有（GitHub）</h3>';
     const form = (label) => `<div class="gist-form"><input id="gist-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ghp_…"><button class="btn small" data-act="gistOn">${label}</button></div>`;
     if (gist.token && gs.expired) {
       return `<div class="card gist-card">${head}
@@ -1771,6 +1771,13 @@
     if (!el || el.disabled) return;
     const act = el.dataset.act, arg = el.dataset.arg;
     switch (act) {
+      case 'toggleProgress': {
+        if (!progress.toggle()) { ask('同期設定を保存できませんでした。ブラウザでこのサイトのデータ保存を許可してください。', '閉じる', null); break; }
+        render();
+        const panel=$app.querySelector('.progress-sync');
+        if (panel) { panel.open=true; panel.querySelector('button').focus(); }
+        break;
+      }
       case 'nav': go(arg); break;
       case 'grade': state.grade = Number(arg); local.set(KEYS.grade, state.grade); render(); break;
       case 'points': go('points', { cat: arg }); break;
@@ -1857,7 +1864,7 @@
         });
         break;
       case 'reset':
-        ask('すべての学習データ（成績・苦手リスト・テスト履歴）を消去します。よろしいですか？', '消去する').then((y) => {
+        ask('旧版の両方の級の成績・苦手リスト・テスト履歴を消去します。旧版で端末間の同期を利用している場合は、ほかの端末にも反映されます。新版の記録は残ります。よろしいですか？', '消去する').then((y) => {
           if (!y) return;
           data.resetAt = Date.now();
           data.stats = {};
@@ -1924,6 +1931,16 @@
     if (state.view === 'test') return;
     session = null;
     go('home');
+  });
+
+  // 別タブでの解答を反映する。入力中の問題や設定の内容は消さない。
+  progress.watch(() => {
+    if (!['home','cats','points','history'].includes(state.view)) return;
+    if (document.querySelector('#modal') || $app.querySelector('#gist-token')?.value) return;
+    const open = $app.querySelector('.progress-sync')?.open;
+    render();
+    const panel = $app.querySelector('.progress-sync');
+    if (panel && open) panel.open=true;
   });
 
   // 動作確認用（画面には影響しない）

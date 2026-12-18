@@ -1,0 +1,17 @@
+.progress-sync {
+  border: 1px solid var(--line);
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--card,#fff);
+  margin: 0 0 14px;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.progress-sync summary { cursor:pointer; color:var(--primary); padding:12px 0; }
+.progress-sync summary span { display:inline-block; margin-left:12px; font-size:13px; color:var(--muted); }
+.progress-sync p { margin:0 0 12px; }
+.progress-sync .btn { margin-bottom:14px; }
+.progress-sync a { color:var(--primary); text-decoration:underline; }
+@media (max-width:640px) {
+  .progress-sync summary span { display:block; margin-left:1.25em; }
+}
