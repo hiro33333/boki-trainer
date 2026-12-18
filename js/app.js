@@ -648,6 +648,77 @@
     return `<div class="sheet-sec t-wrap"><h4 class="t-name">${esc(it.name)}</h4><table class="sheet t-acct"><colgroup>${'<col class="c-dt"><col class="c-s"><col class="c-m">'.repeat(2)}</colgroup>
         <thead><tr><th colspan="3">借方</th><th colspan="3" data-mid>貸方</th></tr></thead><tbody>${body}</tbody></table></div>`;
   }
+  // 決算の図。答えは問いと共通にし、全問が終わるまでは HTML に入れない。
+  function tutFigHtml(st, done) {
+    const f = st.fig;
+    if (!f) return '';
+    const [first, second] = st.qs.map((q) => {
+      if (!done) return '？';
+      return q.o ? esc(q.o[q.a]) : fmt(q.n);
+    });
+    const figure = (title, body) => `<figure class="tut-fig"><figcaption>${title}</figcaption>${body}</figure>`;
+    const answer = (v) => `<strong class="${done ? 'new' : 'tut-blank'}">${v}</strong>`;
+    const row = (label, value) => `<div class="tut-fig-row"><span>${label}</span><b>${value}</b></div>`;
+    switch (f.k) {
+      case 'cost':
+        return figure('当期に販売できる状態にあった商品', `
+          <div class="tut-stock">
+            <div class="tut-use">${row('期首の商品', fmt(f.opening))}${row('＋ 当期仕入', fmt(f.purchases))}</div>
+            ${row('合計', fmt(f.opening + f.purchases))}
+          </div>
+          <div class="tut-use">${row('− 期末の売れ残り', fmt(f.closing))}</div>
+          <div class="tut-carry">↳ ${answer(first)} として次期へ</div>
+          <div class="tut-fig-result">${row('＝ 売上原価', answer(second))}</div>`);
+      case 'allowance':
+        return figure('貸倒引当金の設定額（棒全体）', `
+          <span class="tut-use">売掛金 ${fmt(f.receivables)} × ${fmt(f.rate)}%</span> ＝ ${answer(first)}
+          <div class="tut-band">
+            <div class="tut-use">今の残高<b>${fmt(f.balance)}</b></div>
+            <div>当期に繰り入れる差額<b>${answer(second)}</b></div>
+          </div>
+          貸借対照表では、設定額を<br>売掛金から差し引いて表示する。`);
+      case 'depreciation':
+        return figure('取得原価を5年に等分して費用にする', `
+          備品の取得原価は <span class="tut-use">${fmt(f.cost)}</span> のまま
+          <div class="tut-band tut-years">
+            <div class="tut-use">前期まで<b>${fmt(f.accumulated)}</b></div>
+            <div>当期<b>${answer(first)}</b></div>
+            <div class="tut-future">まだ費用にしていない分
+              <div><span>1年分</span><span>1年分</span><span>1年分</span></div>
+            </div>
+          </div>
+          <div class="tut-fig-result">整理後の減価償却累計額<br>
+            <span class="tut-use">${fmt(f.accumulated)}</span> ＋ ${answer(first)} ＝ ${answer(second)}
+          </div>`);
+      case 'insurance':
+        return figure(`試算表の保険料 <span class="tut-use">${fmt(f.premium)}</span>`, `
+          <div class="tut-band tut-premium">
+            <div>当期分（費用）<b>${answer(second)}</b></div>
+            <div class="tut-use">次期分<b>${fmt(f.next)}</b></div>
+          </div>
+          <div class="tut-carry-arrow">↓</div>
+          <div class="tut-fig-result">${answer(first)}（資産）として次期へ</div>`);
+      case 'balance':
+        return figure('当期純利益を純資産に加える', `
+          <div class="tut-balance">
+            <div>
+              <b>資産</b>
+              ${f.assets.map(([name, n]) => row(esc(name), fmt(n))).join('')}
+              <div class="tut-net">売掛金と備品は<br>控除後の金額</div>
+            </div>
+            <div>
+              <b>負債</b>${row('買掛金', fmt(f.payables))}
+              <b>純資産</b>${row('資本金', fmt(f.capital))}
+              <div class="tut-retained">繰越利益剰余金
+                <div class="tut-use">${row('試算表', fmt(f.retained))}${row('＋当期純利益', fmt(f.profit))}</div>
+                ＝ ${answer(first)}
+              </div>
+            </div>
+          </div>
+          <div class="tut-totals"><span>資産合計<br>${answer(second)}</span>＝<span>負債・純資産合計<br>${answer(second)}</span></div>`);
+      default: return '';
+    }
+  }
   function tutQHtml(q, r, cur) {
     const ansText = q.o ? q.o[q.a] : `${fmt(q.n)} ${q.u || ''}`;
     if (r.ok || r.shown) {
@@ -680,6 +751,7 @@
         <h3 class="tut-step-t">${esc(st.t)}</h3>
         ${st.goal ? `<p class="tut-goal"><span class="tut-goal-l">このステップでやること</span>${esc(st.goal)}</p>` : ''}
         ${expHtml(st.text)}
+        ${tutFigHtml(st, done)}
         <div class="tut-board">${t.board.map((it) => tutItemHtml(it, si, done)).join('')}</div>
         ${qs ? `<div class="tqs">${qs}</div>` : ''}
         ${!last && done && (st.qs || []).length ? '<p class="tut-next-note">◯ このステップは完了です。黄色の行が、いま書き加えたところです。</p>' : ''}
