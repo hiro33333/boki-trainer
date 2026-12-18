@@ -478,6 +478,7 @@ table.sheet td.new, table.sheet tr.new td, .tut-fig .new { background: #fff6d1; 
   display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none;
 }
 .tools > * { pointer-events: auto; }
+.tools-col { display: contents; }
 .tools { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .tools button, .tool-head { touch-action: manipulation; }
 .tools .memo-text { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
@@ -628,9 +629,13 @@ main.inner:has(.next-float) { padding-bottom: calc(84px + env(safe-area-inset-bo
   .zoom { display: inline-flex; }
   .calc-tool .calc-body { zoom: var(--calc-z, 1); }
   .memo-text { font-size: calc(16px * var(--memo-z, 1)); }
-  .tools {
-    left: auto; bottom: auto; top: 72px; right: 16px; width: var(--col-w); align-items: stretch; gap: 10px;
-    max-height: calc(100vh - 88px); overflow-y: auto; overscroll-behavior: contain;
+  /* 画面全体は操作を通し、右の列だけをスクロールさせる。左の試算表は列の外に置く。 */
+  .tools { inset: 0; display: block; }
+  .tools-col {
+    position: absolute; top: 72px; right: 16px; width: var(--col-w);
+    display: flex; flex-direction: column; gap: 10px;
+    max-height: calc(100vh - 88px); max-height: calc(100dvh - 88px);
+    overflow-y: auto; overscroll-behavior: contain;
   }
   .fab-row { display: none; }
   /* iPad・PCの練習では、解答ボタンと同じ位置と、解説の下の2か所から進める。 */
@@ -669,7 +674,7 @@ main.inner:has(.next-float) { padding-bottom: calc(84px + env(safe-area-inset-bo
   .tools:not(.memo-on) .memo-tool .seg-mini, .tools:not(.calc-on) .calc-tool .zoom { display: none; }
   .tools:not(.calc-on) .calc-tool .tool-tg::after, .tools:not(.memo-on) .memo-tool .tool-tg::after { content: "◀ 表示"; }
   /* 電卓もメモも隠しているときは、画面の右端に小さなつまみ「◀ 電卓」だけを出す（問題文に重ならないように） */
-  .tools:not(.any-on) { width: max-content; right: 0; gap: 8px; overflow: visible; align-items: stretch; }
+  .tools:not(.any-on) .tools-col { width: max-content; right: 0; gap: 8px; overflow: visible; align-items: stretch; }
   .tools:not(.any-on) .tool { width: auto; align-self: stretch; border-right: 0; border-radius: 10px 0 0 10px; }
   .tools:not(.any-on) .tool-head { padding: 9px 10px 9px 10px; gap: 5px; }
   .tools:not(.any-on) .calc-tool .tool-tg::after, .tools:not(.any-on) .memo-tool .tool-tg::after,
@@ -680,7 +685,7 @@ main.inner:has(.next-float) { padding-bottom: calc(84px + env(safe-area-inset-bo
   .calc-disp { padding: 4px 10px; margin-bottom: 6px; }
   .calc-val { font-size: 24px; }
   /* メモを開いているときは、画面の残りの高さいっぱいに広げる */
-  .tools.memo-on { height: calc(100vh - 88px); scrollbar-width: thin; }
+  .tools.memo-on .tools-col:has(.memo-tool) { height: calc(100vh - 88px); scrollbar-width: thin; }
   .tools.memo-on .memo-tool { flex: 1 1 auto; min-height: 240px; display: flex; flex-direction: column; }
   .tools.memo-on .memo-tool .tool-body { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
   .memo-canvas, .memo-text { flex: 1 1 auto; height: auto; min-height: 140px; resize: none; }
@@ -742,7 +747,7 @@ main.inner:has(.next-float) { padding-bottom: calc(84px + env(safe-area-inset-bo
 /* iPad 縦など縦長の画面と PC：メモを電卓と同じ高さにする（電卓を隠していても変えない）
    高さ --memo-h は JS（memoFitHeight）が電卓の高さを測って入れる */
 @media (min-width: 641px) and (min-height: 560px) and (orientation: portrait), (min-width: 641px) and (min-height: 560px) and (pointer: fine) {
-  .tools.memo-on { height: auto; }
+  .tools.memo-on .tools-col:has(.memo-tool) { height: auto; }
   .tools.memo-on .memo-tool { flex: 0 0 auto; height: var(--memo-h, 360px); min-height: 0; }
   /* 問題の種類や解答後でも電卓の高さを一定にする（見えない「場所取り」を置く） */
   .calc-tool .void { display: block; visibility: hidden; }
@@ -826,7 +831,7 @@ main.inner:has(.next-float) { padding-bottom: calc(84px + env(safe-area-inset-bo
   .tools .ref-tool:is(.float, .slot-l) > .tool-body { padding-top: 8px; }
   body.tool-dragging { -webkit-user-select: none; user-select: none; }
   /* 横向きの画面の試算表：最初は左に置く（中身に合わせた大きさ。入りきらないときだけ中でスクロール） */
-  .tools .ref-tool.slot-l { left: 16px; top: 72px; width: max-content; min-width: 300px; max-width: min(40vw, 560px); height: auto; max-height: calc(100vh - 88px); }
+  .tools .ref-tool.slot-l { left: 16px; top: 72px; width: max-content; min-width: 300px; max-width: min(40vw, 560px); height: auto; max-height: calc(100vh - 88px); max-height: calc(100dvh - 88px); }
   #tools .ref-tool.slot-l .dock-btn { display: none; } /* 最初の置き場所にあるので［元に戻す］はいらない */
   main.inner:has(.tools.left-res), body:has(.tools.left-res) .site-footer { margin-left: max(calc(var(--lw) + 32px), calc((100% - 860px) / 2)); }
   main.inner:has(.tools.left-res) .jx { grid-template-columns: minmax(0, 1fr); gap: 12px; border: 0; border-radius: 0; overflow: visible; background: none; }

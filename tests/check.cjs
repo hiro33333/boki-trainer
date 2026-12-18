@@ -448,6 +448,34 @@ function checkFloatingAndZero(viewport){
  console.log('OK: next buttons, explanation, scrolling, unused zeros, selected zero, test',viewport);
 }
 
+// 右列がスクロールしても、横向きの試算表はその列の外に置く。
+function checkTrialBalancePanel(){
+ const {w,$,$$,assert,fill,session,click}=setup('large');
+ const q=w.QUESTIONS.find(q=>q.id==='3-s01');
+ const start=()=>w.startPractice([q],'決算',false);
+ const toggle=k=>$('.tool-head[data-tool="'+k+'"] .tool-tg').click();
+ const checkOpen=()=>{
+   assert($('#tools.calc-on.memo-on.notes-on.given-on > .ref-given.slot-l'));
+   assert.deepEqual($$('.tools-col .tool-head').map(h=>h.dataset.tool),['calc','memo','notes']);
+ };
+ start();
+ toggle('memo');toggle('notes');toggle('given');
+ checkOpen();
+ const table=$('.ref-given');
+ $('.tools-col').scrollTop=300;
+ w.dispatchEvent(new w.Event('resize'));
+ checkOpen();
+ toggle('given');
+ assert.deepEqual($$('.tools-col .tool-head').map(h=>h.dataset.tool),['calc','memo','given','notes']);
+ toggle('given');
+ assert.equal($('.ref-given'),table);
+ fill(session().list[0]);click('submit');
+ checkOpen();
+ start();
+ checkOpen();
+ w.close();
+}
+
 function checkDesktop(){
  const {w,$,assert,fill,session,click}=setup('large');
 for(let grade of [3,2]){
@@ -598,6 +626,7 @@ checkFloatingAndZero('small');
 checkFloatingAndZero('large');
 checkProblems();
 checkLedger();
+checkTrialBalancePanel();
 checkStudy();
 checkDesktop();
 checkReview().catch(error=>{console.error(error);process.exitCode=1;});

@@ -1312,6 +1312,7 @@
   function toolsApply() {
     const t = document.getElementById('tools');
     if (!t) return;
+    const col = t.querySelector('.tools-col');
     const st = toolOpen[toolSide() ? 'side' : 'phone'];
     floatSync();
     // 開いていても、この問題にない道具（試算表のない問題の［試算表］など）は開いていない扱いにする
@@ -1322,9 +1323,17 @@
     const fl = (k) => canFloat() && on(k) && !!toolFloat[k];
     // 横向きの画面（iPad 横・PC）：試算表は最初から左に置く（動かすまで。整理事項などは右の列）
     const sl = (k) => canFloat() && k === 'given' && landMq.matches && on(k) && !toolFloat[k];
-    names.forEach((k) => {
+    // 左の試算表と移動した道具は、右列のスクロールで切れないように列の外へ出す。
+    // 閉じるときや縦向きに戻すときは、同じ要素を元の順番に戻す。
+    names.forEach((k, i) => {
       const el = toolEl(t, k);
       if (!el) return;
+      if (fl(k) || sl(k)) {
+        if (el.parentElement !== t) t.append(el);
+      } else if (el.parentElement !== col) {
+        const next = names.slice(i + 1).map((n) => toolEl(t, n)).find((n) => n && n.parentElement === col);
+        col.insertBefore(el, next || col.querySelector('.tools-reset'));
+      }
       el.classList.toggle('float', fl(k));
       el.classList.toggle('slot-l', sl(k));
       if (fl(k)) { floatClamp(toolFloat[k]); floatPlace(el, toolFloat[k], k); }
@@ -1338,7 +1347,7 @@
     if (sl('given')) {
       const lw = toolEl(t, 'given').offsetWidth;
       document.documentElement.style.setProperty('--lw', lw + 'px');
-      leftRes = window.innerWidth - (lw + 32) - (anyOn ? t.offsetWidth + 32 : 80) >= 440;
+      leftRes = window.innerWidth - (lw + 32) - (anyOn ? col.offsetWidth + 32 : 80) >= 440;
     }
     t.classList.toggle('left-res', leftRes);
     t.classList.toggle('has-float', canFloat() && Object.keys(toolFloat).length > 0);
@@ -1354,7 +1363,7 @@
     const t = document.getElementById('tools');
     if (!t || !toolSide() || !t.classList.contains('memo-on') || t.querySelector('.memo-tool.float')) return;
     const calc = t.querySelector('.calc-tool');
-    const maxH = parseFloat(getComputedStyle(t).maxHeight) || window.innerHeight - 88;
+    const maxH = parseFloat(getComputedStyle(t.querySelector('.tools-col')).maxHeight) || window.innerHeight - 88;
     if (calc.classList.contains('float')) { // 電卓をウィンドウにしているときは、右の列の上からメモを置く
       t.style.setProperty('--memo-h', Math.max(200, Math.min(420, maxH - 60)) + 'px');
       return;
@@ -1373,9 +1382,9 @@
     toolsApply();
     // iPad・PC：右の列の下のほうにある試算表・整理事項を開いたら、列をスクロールして見えるようにする
     const t = document.getElementById('tools'), el = t && t.querySelector('.ref-' + name);
-    if (side && st[name] && el && !el.classList.contains('float') && !el.classList.contains('slot-l')) {
-      const top = el.offsetTop - t.offsetTop;
-      t.scrollTop = Math.min(top, Math.max(t.scrollTop, top + el.offsetHeight - t.clientHeight));
+    if (side && st[name] && el && el.parentElement.classList.contains('tools-col')) {
+      const col = el.parentElement, top = el.offsetTop;
+      col.scrollTop = Math.min(top, Math.max(col.scrollTop, top + el.offsetHeight - col.clientHeight));
     }
     const w = t && toolEl(t, name);
     if (w && (w.classList.contains('float') || w.classList.contains('slot-l'))) w.style.zIndex = ++floatZ; // 開いたウィンドウをいちばん手前に
@@ -1449,11 +1458,12 @@
     if (!d.moved) {
       if (Math.abs(dx) + Math.abs(dy) < d.slop) return; // 少し動かしただけならクリック（開閉）のまま
       d.moved = true;
-      try { d.el.setPointerCapture(d.pid); } catch (err) { /* 取れなくても動く */ }
       if (!toolFloat[d.k]) { // 右の列（横向きの試算表は左の置き場所）から外す（今の位置・大きさのまま）
         toolFloat[d.k] = d.k === 'calc' ? { x: d.o.x, y: d.o.y } : { x: d.o.x, y: d.o.y, w: d.o.w, h: d.o.h };
         toolsApply();
       }
+      // 要素の親を変えるとキャプチャが解除されるため、移動後に指やマウスを追う。
+      try { d.el.setPointerCapture(d.pid); } catch (err) { /* 取れなくても動く */ }
       d.tool.style.zIndex = ++floatZ;
       document.body.classList.add('tool-dragging', d.mode === 'move' ? 'drag-move' : 'drag-rs-' + d.mode);
     }
@@ -1835,10 +1845,12 @@
     }
     const refs = refParts(q);
     return `<div class="tools" id="tools">
-        ${calcHtml(q, locked)}
-        ${memoHtml()}
-        ${refs.map(refHtml).join('')}
-        <button type="button" class="tools-reset" data-tools-reset>配置を元に戻す</button>
+        <div class="tools-col">
+          ${calcHtml(q, locked)}
+          ${memoHtml()}
+          ${refs.map(refHtml).join('')}
+          <button type="button" class="tools-reset" data-tools-reset>配置を元に戻す</button>
+        </div>
         <div class="fab-row">
           ${refs.map((p) => `<button type="button" class="fab${p.fab.length >= 4 ? ' fab-sm' : ''}" data-tool="${p.key}" aria-label="${esc(p.name)}">${esc(p.fab)}</button>`).join('')}
           <button type="button" class="fab" data-tool="memo" aria-label="メモ">メモ</button>
