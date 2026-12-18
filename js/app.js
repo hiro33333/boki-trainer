@@ -716,8 +716,61 @@
             </div>
           </div>
           <div class="tut-totals"><span>資産合計<br>${answer(second)}</span>＝<span>負債・純資産合計<br>${answer(second)}</span></div>`);
+      case 'span': return tutSpanHtml(f, st, figure);
+      case 'post': return tutPostHtml(f, figure);
       default: return '';
     }
+  }
+  // 勘定記入の図の値：数・文字、または { q: 問いの番号 }（その問いに答えるまでは「？」、答えたら黄色で答え）
+  function tutFigVal(v, st, unit = '') {
+    if (v == null) return '';
+    if (typeof v === 'object') {
+      const q = st.qs[v.q];
+      return tutQi(tut.step) > v.q
+        ? `<strong class="new">${q.o ? esc(q.o[q.a]) : fmt(q.n)}</strong>${esc(unit)}`
+        : `<strong class="tut-blank">？</strong>${esc(unit)}`;
+    }
+    return `${typeof v === 'number' ? fmt(v) : esc(v)}${esc(unit)}`;
+  }
+  // 期間の図：上から下へ時間が進む。左の列が前期・当期・次期、その右に支払いごとの棒（内訳 segs）を並べる
+  function tutSpanHtml(f, st, figure) {
+    const total = f.axis.reduce((s, a) => s + a.n, 0);
+    let h = '', off = 0;
+    f.axis.forEach((a) => {
+      const rows = `grid-row:${2 + off} / span ${a.n}`;
+      if (a.cur) h += `<div class="tut-span-cur" style="${rows}"></div>`;
+      h += `<div class="tut-span-p" style="${rows}"><b>${esc(a.t)}</b><span>${esc(a.r)}</span></div>`;
+      off += a.n;
+    });
+    f.bars.forEach((b, i) => {
+      h += `<div class="tut-span-h" style="grid-column:${i + 2}">${esc(b.t)}${b.v != null ? `<br>${tutFigVal(b.v, st)}` : ''}</div>`;
+      let at = b.at;
+      b.segs.forEach((s) => {
+        const sub = [s.m != null ? tutFigVal(s.m, st, 'か月') : '', tutFigVal(s.v, st)].filter(Boolean).join(' ');
+        h += `<div class="tut-seg ${s.c || ''}" style="grid-column:${i + 2};grid-row:${2 + at} / span ${s.n}"><span>${esc(s.t)}</span>${sub ? `<span>${sub}</span>` : ''}${s.s ? `<small>${esc(s.s)}</small>` : ''}</div>`;
+        at += s.n;
+      });
+    });
+    const foot = (f.foot || []).map((x) => (typeof x === 'string' ? esc(x) : tutFigVal(x, st))).join('');
+    return figure(esc(f.title), `<div class="tut-span" style="grid-template-columns:4.4em repeat(${f.bars.length}, minmax(0, 1fr));grid-template-rows:auto repeat(${total}, ${f.mh || 12}px)">${h}</div>
+      <p class="tut-span-key"><span class="tut-key use"></span>このステップで見るところ<span class="tut-key dim"></span>当期の費用ではない分</p>
+      ${foot ? `<p class="tut-span-foot">${foot}</p>` : ''}`);
+  }
+  // 転記の図：仕訳の1行を、勘定のどちら側に、何と書くか
+  function tutPostHtml(f, figure) {
+    const qd = tutQi(tut.step), sideOk = qd > f.qSide, descOk = qd > f.qDesc;
+    const desc = descOk ? `<strong class="new">${esc(f.desc)}</strong>` : '<strong class="tut-blank">？</strong>';
+    const cells = `<td class="new">${esc(f.dt)}</td><td class="new">${desc}</td><td class="num new">${fmt(f.m)}</td>`;
+    const none = '<td></td><td></td><td></td>';
+    const row = !sideOk
+      ? `<tr><td colspan="6" class="tut-post-q">${esc(f.dt)}　${desc}　${fmt(f.m)}　… <strong class="tut-blank">？</strong> どちら側に書く？</td></tr>`
+      : `<tr>${f.side === 'd' ? cells + none.replace('<td', '<td data-mid') : none + cells.replace('<td', '<td data-mid')}</tr>`;
+    return figure('仕訳を勘定に書き写す（転記）', `
+      <p class="tut-post-je">仕訳：${esc(f.je)}</p>
+      <div class="tut-carry-arrow tut-post-arrow">↓</div>
+      <div class="sheet-sec t-wrap"><h4 class="t-name">${esc(f.acct)}（書き方の例）</h4><table class="sheet t-acct"><colgroup>${'<col class="c-dt"><col class="c-s"><col class="c-m">'.repeat(2)}</colgroup>
+        <thead><tr><th colspan="3">借方</th><th colspan="3" data-mid>貸方</th></tr></thead><tbody>${row}</tbody></table></div>
+      <p class="tut-span-foot">1行に「日付・摘要・金額」を書く。</p>`);
   }
   function tutQHtml(q, r, cur) {
     const ansText = q.o ? q.o[q.a] : `${fmt(q.n)} ${q.u || ''}`;
