@@ -459,7 +459,7 @@
       <section class="spotlight">
         <div><p class="eyebrow"><i></i>次のおすすめ</p><h2>${esc(title)}</h2><p>${esc(desc)}</p>
         <button class="btn" data-act="${action}" data-arg="${arg}">${esc(cta)}　→</button>
-        ${arg==='guide-intro' || arg==='intro' ? SidesGuide.link() : ''}</div>
+        ${SidesGuide.link()}</div>
         <img src="shop.svg" width="320" height="210" alt="">
       </section>
       <div class="shortcuts">${shortcuts.map(([k,t,d,a,v])=>`<button class="shortcut ${k}" data-act="${a}" data-arg="${v}" ${k==='review'&&!s.weak?'disabled':''}><i>${icon(k)}</i><span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div>

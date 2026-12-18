@@ -476,7 +476,7 @@ console.log('OK: resume, duplicate, skip, reverse, redo, partial, submit, reset.
 }
 
 function checkSidesGuide() {
- const {w,$,$$,assert,click,errors}=setup('small',{'guide-intro':3});
+ const {w,$,$$,assert,click,errors,session,fill}=setup('small',{'guide-intro':3});
  // JSDOM は dialog の表示と閉じるイベントを実装していない。
  w.HTMLDialogElement.prototype.showModal=function(){this.open=true};
  w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'))};
@@ -524,6 +524,21 @@ function checkSidesGuide() {
  $('.sg-dialog header [data-close]').click();
  assert.equal(w.getTut().step,3);
  assert.equal(stored(),prior);
+ // 入門の練習を終え、おすすめが別の分野に変わってもホーム上部から読める。
+ const intro=w.QUESTIONS.filter(q=>q.cat==='intro');
+ w.startPractice(intro,'入門',false,{order:'guided'});
+ for(const q of session().list){fill(q);click('submit');click('next')}
+ $('#logo').click();
+ assert(!$('.spotlight [data-arg="guide-intro"], .spotlight [data-arg="intro"]'));
+ for(const grade of [3,2,3]){
+   click('grade',grade);
+   const saved=stored();
+   assert.equal($$('.spotlight .sg-link').length,1);
+   $('.spotlight .sg-link').click();
+   assert($('.sg-dialog').open);
+   $('.sg-dialog header [data-close]').click();
+   assert.equal(stored(),saved);
+ }
  assert.equal(errors.length,0);
  w.close();
  console.log('OK: illustrated guide, loan, opening balance, entries, resume unchanged');
