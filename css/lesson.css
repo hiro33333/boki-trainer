@@ -25,6 +25,47 @@ main:has(.lesson-view) .page-head h2 {font-size:17px}
 .task-answer .intro-sides .tq-opt {justify-content:center;padding-inline:4px}
 .task-answer .tq-num input {width:100%;flex:1;max-width:none;border:1px solid #8cb9ae;border-radius:9px;min-height:48px;text-align:right}
 .task-answer .tq-num .btn {min-height:48px}
+
+/* 数値を答える設問では、解答と電卓をまとめ、資料に重ねない。 */
+.lesson-calc {
+  margin:14px auto 0; max-width:430px; padding:0 12px;
+  background:#f7f5fc; border:1px solid #d6c8f0; border-radius:12px;
+  scroll-margin-block:10px; font-variant-numeric:tabular-nums;
+}
+.lesson-calc summary {
+  min-height:44px; display:flex; align-items:center; gap:7px; list-style:none;
+  font-size:15px; font-weight:700; color:#56368a; cursor:pointer;
+}
+.lesson-calc summary::-webkit-details-marker {display:none}
+.lesson-calc summary::after {content:"開く ＋"; margin-left:auto; font-size:14px; font-weight:600}
+.lesson-calc[open] {padding-bottom:12px}
+.lesson-calc[open] summary::after {content:"閉じる −"}
+.lesson-pad {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-areas:"display put" "keys keys";
+  gap:8px; align-items:stretch;
+}
+.lesson-pad .calc-disp {grid-area:display; margin:0; padding:4px 8px}
+.lesson-pad .calc-expr {min-height:1.75em; line-height:1.75}
+.lesson-pad .calc-keys {grid-area:keys; gap:5px}
+.lesson-calc .calc-keys button {padding:4px; min-height:44px; font-size:19px; border-radius:8px}
+.lesson-calc .calc-put {
+  grid-area:put; margin:0; padding:6px 10px; min-height:44px; color:#52318b;
+  background:#efeafa; border-color:#c9bbe4; font-size:14px; white-space:nowrap;
+}
+@media(max-width:365px){
+  .lesson-calc {padding-inline:8px}
+  .lesson-calc .calc-put {font-size:13px;padding-inline:5px}
+  .lesson-pad .calc-val {font-size:22px}
+}
+@media(min-width:821px) and (max-height:820px){
+  .lesson-task:has(.lesson-calc) .task-question {padding-top:16px}
+  .lesson-task:has(.lesson-calc) .task-answer {padding-top:12px;padding-bottom:16px}
+}
+.lesson-calc .calc-put:disabled {opacity:.65; cursor:default}
+.lesson-calc .calc-put:not(:disabled):hover {background:#e4daf9}
+.lesson-calc #calc-note {margin:8px 0 0; font-size:14px; color:var(--ng)}
+.lesson-calc #calc-note:empty {display:none}
+.task-answer .tq-num {scroll-margin-block:12px}
 .task-answer .tq-opt.wrong,.task-answer .tq-ng {background:var(--ng-l);color:var(--ng)}
 .task-answer .tq-ng {border-radius:8px;padding:9px 12px;margin-top:10px}
 .task-answer .tq-a {font-size:18px;border-top:1px solid var(--line);padding-top:16px}

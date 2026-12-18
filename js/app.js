@@ -974,7 +974,7 @@
       : `<div class="num-input tq-num"><input id="tnum" aria-labelledby="lesson-question" class="amt big" inputmode="numeric" autocomplete="off" aria-label="答え" value="${esc(r.val)}"><span>${esc(q.u || '')}</span><button class="btn" data-act="tnum" id="primary">答える</button></div>`;
     const ng = r.tries ? `<p class="tq-ng">✕ ちがいます${!q.o && r.val ? `（${esc(r.val)}）` : ''}。${esc(q.hint || 'もう一度考えてみましょう。')}</p>` : '';
     const show = r.tries >= 2 ? '<button class="link" data-act="tshow">答えを見る</button>' : '';
-    return input+ng+show;
+    return input+ng+show+(q.o ? '' : lessonCalcHtml(r));
   }
   function lessonTask(st,index,done,advance) {
     const q=st.qs[index], r=tut.res[tut.step][index];
@@ -1052,7 +1052,7 @@
     }
     positionNext();
     const inp = $app.querySelector('#tnum');
-    if (inp && toolSide()) inp.focus({ preventScroll: true });
+    if (inp && toolSide() && !touchFirst) inp.focus({ preventScroll: true });
   }
 
   // ---------- 練習（1問ずつ採点） ----------
@@ -1712,40 +1712,83 @@
       v.textContent = cur ? calcExprFmt(cur) : (calc.expr === '−' ? '−' : '0');
     }
     v.classList.toggle('err', calc.err);
+    const put = $app.querySelector('.lesson-calc .calc-put');
+    if (put) {
+      put.disabled = !calc.expr || calc.expr==='−' || calc.err;
+      document.getElementById('calc-note').textContent='';
+    }
   }
 
   // 計算結果（計算途中ならそこまでの値）を解答欄に入れる
   // 仕訳問題では、最後に選んだ金額欄に入れる
   let calcTarget = null;
+  function resetCalc() {
+    Object.assign(calc, { expr: '', prev: '', done: false, err: false });
+    calcTarget = null;
+  }
   $app.addEventListener('focusin', (e) => { if (e.target.matches && e.target.matches('#je input.amt, .sheet input.amt')) calcTarget = e.target; });
   function calcPut() {
     const je = $app.querySelector('#je') || $app.querySelector('.answer-area .sheet-grid');
-    const el = je ? (calcTarget && je.contains(calcTarget) ? calcTarget : null) : $app.querySelector('#num');
+    const el = je ? (calcTarget && je.contains(calcTarget) ? calcTarget : null) : $app.querySelector('#num, #tnum');
+    const lesson = $app.querySelector('.lesson-calc');
+    if (lesson && !calc.done) calcKey('=');
     const note = document.getElementById('calc-note');
     if (je && !el) { if (note) note.textContent = '先に、入れたい金額欄をタップしてください。'; return; }
     const r = calcEval(calc.expr);
     if (!el || el.disabled || r == null || isNaN(r)) return;
     if (note) note.textContent = je ? '最後にタップした金額欄に入ります。' : '';
+    if (lesson && r<0) {
+      note.textContent = 'この問題の解答欄には、0以上の数を入れてください。';
+      return;
+    }
     el.value = calcFmt(r);
     el.dispatchEvent(new Event('input', { bubbles: true })); // 貸借の合計を更新
     el.classList.remove('flash');
     void el.offsetWidth;
     el.classList.add('flash');
+    if (lesson) {
+      if (!toolSide()) lesson.open=false;
+      if (!touchFirst) el.focus({preventScroll:true});
+      el.closest('.tq-num').scrollIntoView({block:'nearest'});
+    }
+  }
+
+  // 練習とレッスンでキーの配置と計算方法を共通にする。
+  function calcPadHtml() {
+    const keys = [['C', 'c', 'fn'], ['⌫', 'bs', 'fn'], ['%', '%', 'fn'], ['÷', '÷', 'op'],
+      '7', '8', '9', ['×', '×', 'op'], '4', '5', '6', ['−', '−', 'op'],
+      '1', '2', '3', ['+', '+', 'op'], '0', '00', '.', ['=', '=', 'eq']];
+    return `<div class="calc-disp"><div class="calc-expr" id="calc-expr"></div><div class="calc-val" id="calc-val">0</div></div>
+          <div class="calc-keys">${keys.map((k) => {
+            const [label, key, cls] = Array.isArray(k) ? k : [k, k, ''];
+            return `<button type="button" class="${cls}" data-calc="${key}" aria-label="${key === 'bs' ? '1文字消す' : key === 'c' ? 'クリア' : label}">${label}</button>`;
+          }).join('')}</div>`;
+  }
+
+  // レッスンでは入力中の設問だけで使う。誤答時は同じ回答記録を使って式を残す。
+  function lessonCalcHtml(response) {
+    if (toolsQ !== response) {
+      toolsQ = response;
+      resetCalc();
+    }
+    return `<details id="calc" class="lesson-calc" ${toolSide()?'open':''}>
+      <summary><svg width="19" height="22" viewBox="0 0 20 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+        <rect x="2" y="1" width="16" height="22" rx="3"/><path d="M6 6h8M6 11h.2m3.8 0h.2m3.8 0h.2M6 15h.2m3.8 0h.2m3.8 0v4M6 19h.2m3.8 0h.2"/>
+      </svg>電卓</summary>
+      <div class="lesson-pad">
+        ${calcPadHtml()}
+        <button type="button" class="btn ghost calc-put" data-calc="put" aria-label="計算結果を解答欄に入れる">解答欄に入れる</button>
+      </div>
+      <p id="calc-note" role="status"></p>
+    </details>`;
   }
 
   function calcHtml(q, locked) {
     const je = q.type === 'journal' || q.type === 'sheet';
-    const keys = [['C', 'c', 'fn'], ['⌫', 'bs', 'fn'], ['%', '%', 'fn'], ['÷', '÷', 'op'],
-      '7', '8', '9', ['×', '×', 'op'], '4', '5', '6', ['−', '−', 'op'],
-      '1', '2', '3', ['+', '+', 'op'], '0', '00', '.', ['=', '=', 'eq']];
     return `<section class="tool calc-tool" id="calc" aria-label="電卓">
         <div class="tool-head" data-tool="calc" role="button" tabindex="0"><h4>電卓</h4>${zoomHtml('calc', '電卓')}${dockHtml('calc')}<span class="tool-tg"></span></div>
         <div class="tool-body calc-body">
-          <div class="calc-disp"><div class="calc-expr" id="calc-expr"></div><div class="calc-val" id="calc-val">0</div></div>
-          <div class="calc-keys">${keys.map((k) => {
-            const [label, key, cls] = Array.isArray(k) ? k : [k, k, ''];
-            return `<button type="button" class="${cls}" data-calc="${key}" aria-label="${key === 'bs' ? '1文字消す' : key === 'c' ? 'クリア' : label}">${label}</button>`;
-          }).join('')}</div>
+          ${calcPadHtml()}
           <div class="calc-put-row"><button type="button" class="calc-c2" data-calc="c" aria-label="クリア">C</button>${locked ? '<button type="button" class="btn small ghost calc-put void" tabindex="-1" aria-hidden="true" disabled>計算結果を入れる</button>'
             : `<button type="button" class="btn small ghost calc-put" data-calc="put">${je ? '計算結果を金額欄に入れる' : '計算結果を解答欄に入れる'}</button>`}</div>
           <!-- .calc-c2：PC だけ「0」の下にもう1つ C を出す（ほかの画面では出さない） -->
@@ -1786,8 +1829,7 @@
       toolsQ = q;
       const has = refParts(q).map((p) => p.key);
       ['given', 'notes'].forEach((k) => { if (!has.includes(k)) toolOpen.phone[k] = false; });
-      Object.assign(calc, { expr: '', prev: '', done: false, err: false });
-      calcTarget = null;
+      resetCalc();
       memo.strokes = [];
       memo.text = '';
     }
@@ -2079,6 +2121,10 @@
   // ヒントをたたんだ・ひらいた状態を覚えておく（問題を移動して戻っても保つ）
   $app.addEventListener('toggle', (e) => {
     const d = e.target;
+    if (d.matches?.('.lesson-calc[open]') && !toolSide()) {
+      d.scrollIntoView({block:'nearest'});
+      return;
+    }
     if (d.classList && d.classList.contains('detail-box') && session) { session.detailOpen = d.open; return; }
     if (!d.classList || !d.classList.contains('hint-box') || !session || !session.hintClosed) return;
     const i = Number(d.dataset.hint);
@@ -2263,7 +2309,10 @@
     }
     if (e.target.closest && e.target.closest('[data-zoom]')) return; // 倍率ボタンの Enter はボタンとして押す
     const box = document.getElementById('calc');
-    if (!box || !toolOpen[toolSide() ? 'side' : 'phone'].calc || document.getElementById('modal') || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (!box || document.getElementById('modal') || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (box.classList.contains('lesson-calc')) {
+      if (!box.open || (e.key==='Enter' && e.target.closest('summary,button'))) return;
+    } else if (!toolOpen[toolSide() ? 'side' : 'phone'].calc) return;
     const t = e.target, inCalc = box.contains(t);
     if (!inCalc && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
     const map = { '+': '+', '-': '−', '*': '×', '/': '÷', '%': '%', '.': '.', '=': '=', Backspace: 'bs', Delete: 'c', Escape: 'c' };

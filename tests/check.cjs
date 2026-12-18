@@ -225,6 +225,8 @@ for(const t of w.TUTORIALS){
      assert.equal(active.dataset.index,String(index));
      assert(active.querySelector('.task-source').textContent.trim());
      assert(active.querySelector('.task-answer button'));
+     assert.equal($$('.lesson-calc').length,x.o?0:1,t.id+' '+i+'.'+index);
+     if(!x.o) assert(active.querySelector('.task-answer #calc [data-calc="put"]'));
      assert(!active.closest('details'));
      assert(!active.querySelector('.tut-board'));
      assert(active.querySelector('.task-source .lesson-chart,.task-source .intro-table,.task-source .tut-fig,.task-source .t-acct'));
@@ -267,6 +269,7 @@ for(const t of w.TUTORIALS){
      assert($('.tut-seg.use'));
      assert.doesNotMatch($('.tut-fig').textContent,/青い部分/);
    }
+   assert(!$('.lesson-calc'),'no calculator after step completion');
    const floating = $('.next-float .next-fab');
    assert(floating, 'lesson advance '+t.id);
    if (step.qs.length) {
@@ -543,6 +546,52 @@ function checkSidesGuide() {
  w.close();
  console.log('OK: illustrated guide, loan, opening balance, entries, resume unchanged');
 }
+function checkLessonCalc(viewport) {
+ const {w,$,$$,click,assert,errors}=setup(viewport,{'tut-final':2});
+ const key=k=>$('.lesson-calc [data-calc="'+k+'"]').click();
+ const enter=expr=>{for (const k of expr)key(k)};
+ click('tut','tut-final');
+ const wide=viewport==='large';
+ assert.equal($('#calc').open,wide);
+ assert.equal($$('#calc').length,1);
+ assert(!$('.tools'));
+ assert($('.calc-put').disabled);
+ $('#calc').open=true;
+ enter('1÷0=');
+ assert.match($('#calc-val').textContent,/エラー/);
+ assert($('.calc-put').disabled);
+ key('c');enter('2−3');key('put');
+ assert(!$('#tnum').value);
+ assert($('#calc-note').textContent.includes('0以上'));
+ key('c');assert(!$('#calc-note').textContent);
+ enter('200000×1%=');
+ assert.equal($('#calc-val').textContent,'2,000');
+ key('put');
+ assert.equal($('#tnum').value,'2,000');
+ assert.equal($('#calc').open,wide);
+ assert(!$('.tq-ng'));
+ click('tnum');
+ assert($('.tq-ng'));
+ assert.equal($('#calc-val').textContent,'2,000');
+ $('#calc').open=true;
+ enter('200000×2%');key('put');
+ assert.equal($('#tnum').value,'4,000');
+ click('tnum');
+ assert.equal($('#calc-val').textContent,'0');
+ assert(!$('#tnum').value);
+ $('#calc').open=true;
+ enter('4000−1000=');
+ key('put');assert.equal($('#tnum').value,'3,000');click('tnum');
+ assert(!$('#calc'));assert($('.next-fab'));
+ click('tnext');
+ assert.equal($('#calc-val').textContent,'0');
+ assert.equal(errors.length,0);
+ w.close();
+ console.log('OK: lesson calculator, transfer, retry and reset',viewport);
+}
+
+checkLessonCalc('small');
+checkLessonCalc('large');
 checkSidesGuide();
 checkFloatingStyles();
 checkFloatingAndZero('small');
