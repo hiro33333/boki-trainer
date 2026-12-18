@@ -458,7 +458,8 @@
       <div class="topline"><h1>今日の学習</h1><div class="grade-switch" aria-label="学習する級">${[3,2].map(n=>`<button data-act="grade" data-arg="${n}" aria-pressed="${n===g}" class="${g===n?'active':''}">日商簿記 ${n}級</button>`).join('')}</div></div>
       <section class="spotlight">
         <div><p class="eyebrow"><i></i>次のおすすめ</p><h2>${esc(title)}</h2><p>${esc(desc)}</p>
-        <button class="btn" data-act="${action}" data-arg="${arg}">${esc(cta)}　→</button></div>
+        <button class="btn" data-act="${action}" data-arg="${arg}">${esc(cta)}　→</button>
+        ${arg==='guide-intro' || arg==='intro' ? SidesGuide.link() : ''}</div>
         <img src="shop.svg" width="320" height="210" alt="">
       </section>
       <div class="shortcuts">${shortcuts.map(([k,t,d,a,v])=>`<button class="shortcut ${k}" data-act="${a}" data-arg="${v}" ${k==='review'&&!s.weak?'disabled':''}><i>${icon(k)}</i><span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div>
@@ -549,7 +550,7 @@
   function tutLinksHtml(g, cat) {
     const list = tutsOf(g, cat);
     return list.length ? `<div class="tut-links">${list.map((t) =>
-      `<button class="tut-link" data-act="tut" data-arg="${t.id}">${resume[t.id] ? '続きから' : 'レッスン'}　${esc(t.short)}${progress.completed(t.id, tutDone) ? '<span class="tut-done">✓</span>' : ''}</button>`).join('')}</div>` : '';
+      `<button class="tut-link" data-act="tut" data-arg="${t.id}">${resume[t.id] ? '続きから' : 'レッスン'}　${esc(t.short)}${progress.completed(t.id, tutDone) ? '<span class="tut-done">✓</span>' : ''}</button>`).join('')}${cat==='intro' ? SidesGuide.link() : ''}</div>` : '';
   }
   function startTutorial(id, restart = false) {
     const source = TUTORIALS.find(x => x.id === id && x.grade === state.grade);
@@ -923,6 +924,7 @@
         <h4>借方に書くものは、すべて資産？</h4>
         <p>パン屋が今月分の家賃を払うのは来月です。それでも、今月分の家賃は今月の費用として借方に書きます。<strong>費用は資産に含めません。</strong></p>
         <p>利益は「収益 − 費用」で求めます。お店が利益を得ると純資産が増えます。売上などの収益は利益を増やすので、発生したら純資産が増える側（右）に書きます。家賃などの費用は利益を減らすので、発生したら反対側（左）に書きます。</p>
+        ${SidesGuide.link()}
       </div>
     </details>`;
   }
@@ -2114,6 +2116,7 @@
         if (panel) { panel.open=true; panel.querySelector('button').focus(); }
         break;
       }
+      case 'sidesGuide': SidesGuide.open(); break;
       case 'ledgerExample': {
         const box = el.closest('.ledger-examples');
         if (!box || !ledgerExamples.has(arg)) break;

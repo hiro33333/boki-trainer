@@ -475,6 +475,60 @@ console.log('OK: resume, duplicate, skip, reverse, redo, partial, submit, reset.
 
 }
 
+function checkSidesGuide() {
+ const {w,$,$$,assert,click,errors}=setup('small',{'guide-intro':3});
+ // JSDOM は dialog の表示と閉じるイベントを実装していない。
+ w.HTMLDialogElement.prototype.showModal=function(){this.open=true};
+ w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'))};
+ const stored=()=>JSON.stringify(w.localStorage);
+ const initial=stored();
+ const visible='.sg-examples > div:not([hidden]) ';
+ const select=i=>$('.sg-dialog [data-option="'+i+'"]').click();
+ const chapter=i=>$('.sg-pages [data-page="'+i+'"]').click();
+ const texts=s=>$$(visible+s).map(e=>e.textContent);
+ assert($('.spotlight .sg-link'));
+ const link=$('.chapter-line .sg-link');
+ assert(link.closest('.chapter-line').textContent.includes('はじめての仕訳'));
+ link.click();
+ assert($('.sg-dialog').open);
+ assert.deepEqual(texts('td'),['―','800万円']);
+ select(1);
+ assert.deepEqual(texts('td'),['800万円','―']);
+ assert.match($('.sg-time').textContent,/1494年.*1873.*1874/s);
+ chapter(1);
+ const columns='.sg-column:first-of-type dd';
+ assert.deepEqual(texts(columns),['800万円','900万円','100万円','200万円']);
+ assert.deepEqual(texts('.sg-sum b'),['2,000万円','2,000万円']);
+ select(0);
+ assert.deepEqual(texts(columns),['0円','0円','0円','2,000万円']);
+ assert.deepEqual(texts('.sg-column:last-of-type dd'),['800万円','1,200万円']);
+ assert.deepEqual(texts('.sg-sum b'),['2,000万円','2,000万円']);
+ chapter(2);
+ for(const [i,names] of [['現金','借入金'],['備品','現金'],['借入金','現金']].entries()){
+   select(i);
+   assert.deepEqual(texts('td b'),names);
+ }
+ assert.match($(visible+'.sg-note').textContent,/700万円/);
+ assert.equal($$('.sg-rule tbody tr').length,5);
+ $('.sg-dialog footer [data-close]').click();
+ assert(!$('.sg-dialog'));
+ assert.equal(stored(),initial);
+ click('tut','guide-intro');
+ assert.equal(w.getTut().step,3);
+ assert($('.sides-story .sg-link'));
+ click('tans',0);
+ const prior=stored();
+ $('.sides-story .sg-link').click();
+ chapter(1);
+ $('.sg-dialog h3').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+ $('.sg-dialog header [data-close]').click();
+ assert.equal(w.getTut().step,3);
+ assert.equal(stored(),prior);
+ assert.equal(errors.length,0);
+ w.close();
+ console.log('OK: illustrated guide, loan, opening balance, entries, resume unchanged');
+}
+checkSidesGuide();
 checkFloatingStyles();
 checkFloatingAndZero('small');
 checkFloatingAndZero('large');
