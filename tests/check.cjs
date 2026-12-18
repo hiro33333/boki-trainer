@@ -160,6 +160,14 @@ for(const t of w.TUTORIALS){
  home(t.grade);click('tut',t.id);
  for(let i=0;i<t.steps.length;i++){
    const step=w.getTut().t.steps[i];
+   if (t.id==='tut-final' && i===1) {
+     const intro=$('.tut .exp').textContent;
+     assert.match(intro,/売上高\s*100円（販売した1本の売値）/);
+     assert.match(intro,/売上原価\s*60円（販売した1本の仕入れ値）/);
+     assert.match(intro,/期末の在庫\s*60円（店に残った1本の仕入れ値）/);
+     assert.match(intro,/売上総利益＝売上高−売上原価/);
+     assert.deepEqual($$('.tut-fig-row b').map(b=>b.textContent),['30,000','300,000','330,000','40,000','？']);
+   }
    if (t.id==='tut-ins' && i===11) assert.deepEqual($$('.tut-board .total .num').map(el=>el.textContent),['18,000','18,000','12,000','12,000']);
    if (t.id==='guide-intro') {
      if (i===1 || i===3) {
@@ -184,6 +192,14 @@ for(const t of w.TUTORIALS){
    for(const x of step.qs){
      if(x.o){let bad=(x.a+1)%x.o.length;click('tans',bad);assert($('.tq-ng'));click('tans',x.a);}
      else{$('#tnum').value=String(x.n);click('tnum')}
+     if(t.id==='tut-final' && i===1 && x.o){
+       assert.equal($('.tut-carry .new').textContent,'繰越商品');
+       assert.equal($('.tut-fig-result .tut-blank').textContent,'？');
+     }
+   }
+   if(t.id==='tut-final' && i===1){
+     assert.equal($('.tut-fig-result .new').textContent,'290,000');
+     assert.match($('.tqs').textContent,/500,000円−290,000円＝210,000円/);
    }
    if(t.id==='guide-intro' && i===5) assert.equal($('.intro-entry .new').textContent,'売掛金');
    if(t.id==='guide-intro' && i===6) assert.equal($('.intro-entry tfoot .new').textContent,'1,000');

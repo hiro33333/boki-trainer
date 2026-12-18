@@ -675,13 +675,13 @@
     const row = (label, value) => `<div class="tut-fig-row"><span>${label}</span><b>${value}</b></div>`;
     switch (f.k) {
       case 'cost':
-        return figure('当期に販売できる状態にあった商品', `
+        return figure('売上原価の計算（すべて仕入れ値、単位は円）', `
           <div class="tut-stock">
-            <div class="tut-use">${row('期首の商品', fmt(f.opening))}${row('＋ 当期仕入', fmt(f.purchases))}</div>
+            <div class="tut-use">${row('期首の在庫', fmt(f.opening))}${row('＋ 当期の仕入れ', fmt(f.purchases))}</div>
             ${row('合計', fmt(f.opening + f.purchases))}
           </div>
-          <div class="tut-use">${row('− 期末の売れ残り', fmt(f.closing))}</div>
-          <div class="tut-carry">↳ ${answer(first)} として次期へ</div>
+          <div class="tut-use">${row('− 期末の在庫', fmt(f.closing))}</div>
+          <div class="tut-carry">↳ ${tutFigVal({q:0},st)} として次期へ</div>
           <div class="tut-fig-result">${row('＝ 売上原価', answer(second))}</div>`);
       case 'allowance':
         return figure('貸倒引当金の設定額（棒全体）', `
