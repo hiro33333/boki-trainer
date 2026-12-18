@@ -223,6 +223,12 @@ for(const t of w.TUTORIALS){
      if(x.account) assert.equal(active.querySelector('.t-name').textContent,x.account);
      if(x.use) assert.equal(active.querySelectorAll('.lesson-chart>div').length,x.use.length);
      if(x.facts||x.use) assert(!active.querySelector('.lesson-chart .tut-blank'));
+     if(step.fig?.k==='allowance' && index===1){
+       assert.match(active.querySelector('.tq-t').textContent,/貸倒引当金の残高は1,000円.*4,000円.*追加/);
+       assert.equal(active.querySelector('.lesson-chart > div:last-child span').textContent,'試算表の貸倒引当金（残高）');
+       assert.deepEqual($$('.lesson-task .lesson-chart b').map(n=>n.textContent),['4,000円','1,000円']);
+       assert.equal(x.n,3000);
+     }
      if(t.id==='guide-business2' && index===2){
        assert.deepEqual($$('.lesson-task .lesson-chart b').map(n=>n.textContent),['12,000円','1,000円']);
      }
