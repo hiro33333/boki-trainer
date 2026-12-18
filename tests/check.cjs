@@ -168,6 +168,9 @@ for(const t of w.TUTORIALS){
      assert.match(intro,/期末の在庫\s*60円（店に残った1本の仕入れ値）/);
      assert.match(intro,/売上総利益＝売上高−売上原価/);
      assert.deepEqual($$('.tut-fig-row b').map(b=>b.textContent),['30,000','300,000','330,000','40,000','？']);
+     assert.equal($('.source-heading .tut-star').textContent,'★');
+     assert.equal($$('.tut-board li.tut-use').length,1);
+     assert.deepEqual($$('.tut-board tr.tut-use td:nth-child(2)').map(el=>el.textContent),['繰越商品','仕入']);
      const [sample,entry]=$$('.tq.cur .intro-entry');
      assert(sample.closest('details'));
      assert(!entry.closest('details'));
@@ -213,6 +216,10 @@ for(const t of w.TUTORIALS){
      assert(!active.querySelector('.tut-board'));
      assert(active.querySelector('.task-source .lesson-chart,.task-source .intro-table,.task-source .tut-fig,.task-source .t-acct'));
      if(index>0)assert($('.lesson-history') && !$('.lesson-history').open);
+     if(step.fig?.k==='balance'){
+       assert.equal(!!$('.tut-retained .tut-use'),index===0);
+       assert.equal(!!$('.tut-asset-values.tut-use'),index===1);
+     }
      if(x.account) assert.equal(active.querySelector('.t-name').textContent,x.account);
      if(x.use) assert.equal(active.querySelectorAll('.lesson-chart>div').length,x.use.length);
      if(x.facts||x.use) assert(!active.querySelector('.lesson-chart .tut-blank'));
@@ -235,6 +242,11 @@ for(const t of w.TUTORIALS){
    }
    if(t.id==='guide-intro' && i===5) assert.equal($('.intro-entry .new').textContent,'売掛金');
    if(t.id==='guide-intro' && i===6) assert.equal($('.intro-entry tfoot .new').textContent,'1,000');
+   if(step.fig?.k==='span'){
+     assert.equal($('.tut-key.use').textContent,'★');
+     assert($('.tut-seg.use'));
+     assert.doesNotMatch($('.tut-fig').textContent,/青い部分/);
+   }
    const floating = $('.next-float .next-fab');
    assert(floating, 'lesson advance '+t.id);
    assert.equal(floating.dataset.act, i<t.steps.length-1 ? 'tnext':'guided');

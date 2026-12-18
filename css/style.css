@@ -333,8 +333,32 @@ table.sheet.result td.c-ng { background: #fff1ef; }
 .tut-board { margin: 16px 0 4px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 16px; align-items: start; }
 .tut-board > .sheet-notes, .tut-board > .tut-fold, .tut-board > .tut-je { grid-column: 1 / -1; }
 .tut-board .sheet-notes { margin: 0 0 10px; }
-.tut-use { background: #e3eeff; border-radius: 4px; padding: 0 4px; font-weight: 600; }
-table.sheet tr.tut-use td { background: #e3eeff; font-weight: 700; border-radius: 0; }
+/* 資料内の注目箇所。文字は本文色を保ち、形でも見分けられるようにする。 */
+.tut { --focus-red: #bd3524; --focus-paper: #fff7ed; }
+.tut-use { font-weight: 700; }
+.tut-fig div.tut-use, .sheet-notes li.tut-use, table.sheet tr.tut-use {
+  outline: 2px solid var(--focus-red); outline-offset: -2px;
+  background: var(--focus-paper);
+}
+.tut-fig div.tut-use, .sheet-notes li.tut-use { border-radius: 6px; }
+.sheet-notes li.tut-use { padding: 5px 8px; }
+table.sheet tr.tut-use td { background: var(--focus-paper); font-weight: 700; padding-block: 6px; }
+.tut-star, .sheet-notes li.tut-use::before, table.tut-tbl tr.tut-use td:nth-child(2)::before,
+.tut-stock .tut-use .tut-fig-row span::before, .tut-stock + .tut-use .tut-fig-row span::before,
+.tut-seg.use > span:first-child::before {
+  color: var(--focus-red); font-weight: 700; line-height: 1;
+}
+.sheet-notes li.tut-use::before, table.tut-tbl tr.tut-use td:nth-child(2)::before,
+.tut-stock .tut-use .tut-fig-row span::before, .tut-stock + .tut-use .tut-fig-row span::before,
+.tut-seg.use > span:first-child::before {
+  content: "★"; content: "★" / "注目"; margin-right: .22em;
+}
+.tut-star { font-size: 18px; }
+.tut-fig span.tut-use {
+  text-decoration: underline solid var(--focus-red) 2px;
+  text-decoration-skip-ink: none; text-underline-offset: 3px;
+}
+.tut-stock .tut-use, .tut-stock + .tut-use { padding: 3px 5px; }
 .tut-fold { margin-bottom: 12px; }
 .tut-fold summary { cursor: pointer; color: var(--primary); font-weight: 700; font-size: 14px; margin-bottom: 6px; }
 .tut-tbl { max-width: 560px; }
@@ -392,25 +416,32 @@ table.sheet td.new, table.sheet tr.new td, .tut-fig .new { background: #fff6d1; 
 .tut-balance .tut-fig-row { padding: 4px 6px; }
 .tut-net { border-top: 1px dashed var(--line); padding: 6px 0; font-size: 12px; }
 .tut-retained { margin: 0 4px 5px; font-weight: 700; }
-.tut-retained .tut-use { margin: 3px 0; font-size: 12px; }
+.tut-retained > div { margin: 3px 0; font-size: 12px; }
+.tut-retained .tut-use, .tut-asset-values.tut-use { padding: 3px 5px; }
+.tut-asset-values.tut-use { margin: 3px; }
 .tut-retained .tut-fig-row { padding: 2px 0; }
 /* 勘定記入の図：期間（上から下へ時間が進む）と転記 */
 .tut-span { display: grid; column-gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 4px 4px 6px; }
-.tut-span-cur { grid-column: 1 / -1; background: #f3f8ff; border-top: 2px dashed var(--primary); border-bottom: 2px dashed var(--primary); }
+.tut-span-cur { grid-column: 1 / -1; background: #f4f8f6; border-top: 2px dashed var(--primary); border-bottom: 2px dashed var(--primary); }
 .tut-span-p { grid-column: 1; position: relative; display: flex; flex-direction: column; justify-content: center; text-align: left; padding-left: 4px; font-size: 12px; line-height: 1.25; border-top: 1px solid var(--line); }
 .tut-span-p:first-of-type { border-top: 0; }
 .tut-span-p span { font-size: 11px; color: var(--muted); }
 .tut-span-h { grid-row: 1; align-self: end; padding: 0 0 4px; font-size: 12px; font-weight: 700; line-height: 1.3; color: var(--primary-d); }
 .tut-seg { position: relative; margin: 1px 0; display: flex; flex-direction: column; justify-content: center; align-items: center; overflow: hidden;
   background: var(--card); border: 1px solid var(--primary); border-radius: 5px; font-size: 12px; line-height: 1.25; }
-.tut-seg.use { background: #e3eeff; font-weight: 700; }
 .tut-seg.dim { background: var(--bg); color: var(--muted); border-style: dashed; border-color: #9fb3c8; }
-.tut-seg.use.dim { background: #e3eeff; color: var(--text); }
+.tut-seg.use { container-type: inline-size; padding-block: 2px; color: var(--text); background: var(--focus-paper); border-color: var(--focus-red); border-width: 2px; font-weight: 700; }
+.tut-seg.use > span:first-child::before { font-size: .86em; margin-right: .13em; }
+@container (max-width: 62px) {
+  .tut-seg.use > span:first-child::before { display: block; margin: 2px auto; }
+}
 .tut-seg small { font-size: 11px; font-weight: 400; color: var(--primary-d); }
 .tut-fig .tut-seg strong, .tut-fig .tut-span-h strong { min-width: 1.2em; padding: 0 1px; line-height: 1.15; }
-.tut-span-key { margin: 6px 0 0; font-size: 11px; color: var(--muted); }
-.tut-key { display: inline-block; width: 12px; height: 10px; margin: 0 3px 0 8px; vertical-align: -1px; border: 1px solid var(--primary); border-radius: 2px; background: #e3eeff; }
-.tut-key.dim { background: var(--bg); border: 1px dashed #9fb3c8; }
+.tut-span-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; margin: 8px 0 0; font-size: 12px; color: var(--text); }
+.tut-span-key > span { display: inline-flex; align-items: center; gap: 5px; }
+.tut-key { display: inline-grid; place-items: center; width: 19px; height: 16px; border-radius: 3px; line-height: 1; font-size: 11px; }
+.tut-key.use { color: var(--focus-red); border: 2px solid; background: var(--focus-paper); }
+.tut-key.dim { background: var(--bg); border: 1px dashed var(--muted); }
 .tut-span-foot { margin: 6px 0 0; text-align: left; font-size: 13px; }
 .tut-post-je { margin: 0; font-weight: 700; }
 .tut-post-from { margin: 10px 0 2px; text-align: left; font-size: 13px; color: var(--primary-d); }

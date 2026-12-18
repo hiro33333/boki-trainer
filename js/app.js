@@ -714,18 +714,18 @@
           <div class="tut-carry-arrow">↓</div>
           <div class="tut-fig-result">${answer(first)}（資産）として次期へ</div>`);
       case 'balance':
-        return figure('当期純利益を純資産に加える', `
+        return figure(qi === 1 ? '左側の資産を合計する' : '当期純利益を純資産に加える', `
           <div class="tut-balance">
             <div>
               <b>資産</b>
-              ${f.assets.map(([name, n]) => row(esc(name), fmt(n))).join('')}
+              <div class="tut-asset-values${qi === 1 ? ' tut-use' : ''}">${f.assets.map(([name, n]) => row(esc(name), fmt(n))).join('')}</div>
               <div class="tut-net">売掛金と備品は<br>控除後の金額</div>
             </div>
             <div>
               <b>負債</b>${row('買掛金', fmt(f.payables))}
               <b>純資産</b>${row('資本金', fmt(f.capital))}
               <div class="tut-retained">繰越利益剰余金
-                <div class="tut-use">${row('試算表', fmt(f.retained))}${row('＋当期純利益', fmt(f.profit))}</div>
+                <div class="${qi === 0 ? 'tut-use' : ''}">${row('試算表', fmt(f.retained))}${row('＋当期純利益', fmt(f.profit))}</div>
                 ＝ ${answer(first)}
               </div>
             </div>
@@ -766,8 +766,8 @@
       });
     });
     const foot = (f.foot || []).map((x) => (typeof x === 'string' ? esc(x) : tutFigVal(x, st))).join('');
-    return figure(esc(f.title), `<div class="tut-span" style="grid-template-columns:4.4em repeat(${f.bars.length}, minmax(0, 1fr));grid-template-rows:auto repeat(${total}, ${f.mh || 12}px)">${h}</div>
-      <p class="tut-span-key"><span class="tut-key use"></span>このステップで見るところ<span class="tut-key dim"></span>当期の費用ではない分</p>
+    return figure(esc(f.title), `<div class="tut-span" style="grid-template-columns:4.4em repeat(${f.bars.length}, minmax(0, 1fr));grid-template-rows:auto repeat(${total}, minmax(${f.mh || 12}px, 1fr))">${h}</div>
+      <p class="tut-span-key"><span><span class="tut-key use" aria-hidden="true">★</span>注目する期間</span><span><span class="tut-key dim" aria-hidden="true"></span>当期の費用に含めない期間</span></p>
       ${foot ? `<p class="tut-span-foot">${foot}</p>` : ''}`);
   }
   // 勘定の数と、基本の分類の数を区別する。科目名ごとに一つの記録を持つ。
@@ -931,7 +931,9 @@
         <h4 class="tq-t" id="lesson-question">${nl(prompt)}</h4>
       </div>
       <div class="task-source">
-        <div class="source-heading"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>${q.look || st.fig?.look ? 'ここに注目' : '問題の資料'}</div>
+        <div class="source-heading">${q.look || st.fig?.look
+          ? '<span class="tut-star" aria-hidden="true">★</span>ここに注目'
+          : '<svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>問題の資料'}</div>
         <div class="source-copy">${expHtml(q.look || st.fig?.look || st.text)}</div>
         ${lessonSource(q,st,done)}
       </div>
