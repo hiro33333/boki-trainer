@@ -185,6 +185,19 @@ for(const t of w.TUTORIALS){
      assert.doesNotMatch($('.tut').textContent,/二つ目の仕訳/);
    }
    if (t.id==='tut-ins' && i===11) assert.deepEqual($$('.tut-board .total .num').map(el=>el.textContent),['18,000','18,000','12,000','12,000']);
+   const story=$('.lesson-notes .sides-story');
+   assert.equal(!!story,t.id==='guide-intro' && i===3);
+   if(story){
+     assert(!story.open);
+     story.querySelector('summary').click();
+     assert(story.open);
+     assert.match(story.textContent,/借り手.*借方.*貸し手.*貸方/);
+     assert.deepEqual($$('.sides-story tfoot td').map(n=>n.textContent),['資金の使い道（運用）','資金の出どころ（調達）']);
+     assert.deepEqual($$('.sides-story table:last-of-type td').map(n=>n.textContent),
+       ['現金 800円資産が増えた','借入金 800円負債が増えた','借入金 300円負債が減った','現金 300円資産が減った']);
+     assert.match(story.textContent,/残りの500円/);
+     assert.match(story.textContent,/費用は資産に含めません/);
+   }
    if (t.id==='guide-intro') {
      if (i===1 || i===3) {
        assert.deepEqual($$('.intro-balance tbody strong').map(n=>n.textContent),['2,000円','800円','1,200円']);
@@ -246,6 +259,7 @@ for(const t of w.TUTORIALS){
      assert.equal($('.tut-fig-result .new').textContent,'290,000');
      assert.match($('.tqs').textContent,/500,000円−290,000円＝210,000円/);
    }
+   if(story)assert($('.lesson-notes .sides-story').open);
    if(t.id==='guide-intro' && i===5) assert.equal($('.intro-entry .new').textContent,'売掛金');
    if(t.id==='guide-intro' && i===6) assert.equal($('.intro-entry tfoot .new').textContent,'1,000');
    if(step.fig?.k==='span'){
@@ -266,6 +280,14 @@ for(const t of w.TUTORIALS){
 }
 console.log('Lessons OK',w.TUTORIALS.length);
 home(3);click('nav','words');$('#word-search').value='売掛金';$('#word-search').dispatchEvent(new w.Event('input',{bubbles:true}));assert($$('.terms dt').some(t=>t.textContent==='売掛金'));
+assert(!$('.sides-story'));
+for (const key of ['借方','貸方','かりかた','かしかた','借方貸方','借方・貸方']) {
+  $('#word-search').value=key;
+  $('#word-search').dispatchEvent(new w.Event('input',{bubbles:true}));
+  assert.equal($$('.dictionary .sides-story').length,1,key);
+  assert(!$('.sides-story').open);
+}
+assert.deepEqual($$('.terms dt').map(t=>t.textContent),['借方','貸方']);
 for (const key of ['うりかけきん','ウリカケキン','ｳﾘｶｹｷﾝ']) {
   $('#word-search').value=key;
   $('#word-search').dispatchEvent(new w.Event('input',{bubbles:true}));

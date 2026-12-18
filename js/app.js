@@ -480,15 +480,20 @@
   function wordList(query) {
     const normalize=s=>s.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
     const key=normalize(query.trim());
-    const entries=GLOSSARY.filter(row=>[...row,READINGS[row[0]]||''].some(s=>normalize(s).includes(key)));
+    const pair = /^(借方|かりかた)[・、\s]*(貸方|かしかた)$/.test(key);
+    const isSide = ([term]) => term==='借方' || term==='貸方';
+    const entries=pair ? GLOSSARY.filter(isSide)
+      : GLOSSARY.filter(row=>[...row,READINGS[row[0]]||''].some(s=>normalize(s).includes(key)));
     // 説明文だけが一致する用語より、探している用語を先に表示する。
     const rank=([name])=>{
       const words=[normalize(name),READINGS[name]||''];
       return words.includes(key)?0:words.some(word=>word.startsWith(key))?1:2;
     };
     if (key) entries.sort((a,b)=>rank(a)-rank(b));
+    // 借方と貸方が両方見つかっても、小話は一度だけ表示する。
+    const storyTerm=entries.filter(isSide).pop()?.[0];
     return `<p class="muted" role="status">${entries.length?`${entries.length}件`:'該当する用語がありません。短い言葉で検索してみましょう。'}</p>
-      <dl class="terms dictionary">${entries.map(([name,def])=>`<dt>${esc(name)}</dt><dd>${readingHtml(READINGS[name])}${esc(def)}</dd>`).join('')}</dl>`;
+      <dl class="terms dictionary">${entries.map(([name,def])=>`<dt>${esc(name)}</dt><dd>${readingHtml(READINGS[name])}${esc(def)}${name===storyTerm ? sidesStoryHtml() : ''}</dd>`).join('')}</dl>`;
   }
   function viewWords() {
     return `<div class="page-head"><button class="back" data-act="nav" data-arg="home">← ホーム</button><h2>用語を調べる</h2></div>
@@ -875,6 +880,53 @@
     return tutFigHtml(st,done);
   }
 
+  // 解答や進捗に関係なく、入門の仕訳と用語集の両方から読める小話。
+  function sidesStoryHtml() {
+    const {owner,loan} = INTRO_FUNDS;
+    const repaid = 300;
+    return `<details class="lesson-more sides-story" data-panel="sides">
+      <summary><span>小話</span>借りたのに、なぜ「貸方」？</summary>
+      <div class="more-body">
+        <p>銀行から${fmt(loan)}円を借りたパン屋は、帳簿の右側（貸方）に「借入金」と書きます。ここで、<strong>貸したのは誰か</strong>を考えてみましょう。</p>
+        <p>昔の商人は、取引相手の名前ごとに貸し借りを記録しました。相手が借り手なら「借方」、貸し手なら「貸方」。パン屋の取引相手は、お金を貸した銀行です。</p>
+        <p>その呼び名が残り、今ではパンを現金で売るときも、帳簿の<strong>左を借方、右を貸方</strong>と呼びます。</p>
+        <h4>貸借対照表で見るのは、ある時点の残高</h4>
+        <p>パン屋の開店資金は${fmt(owner+loan)}円です。左にはそのお金が今どんな形で残っているか、右にはどう用意したかを示します。</p>
+        <table class="intro-table">
+          <caption>パン屋の貸借対照表（開店時）</caption>
+          <thead><tr>
+            <th scope="col">借方（左）<small>何を持っている？</small></th>
+            <th scope="col">貸方（右）<small>どう用意した？</small></th>
+          </tr></thead>
+          <tbody><tr>
+            <td><b>資産</b><small>現金 ${fmt(owner+loan)}円</small></td>
+            <td><b>負債</b><small>借入金 ${fmt(loan)}円</small><b>純資産</b><small>店主の元手 ${fmt(owner)}円</small></td>
+          </tr></tbody>
+          <tfoot><tr><td>資金の使い道<br>（運用）</td><td>資金の出どころ<br>（調達）</td></tr></tfoot>
+        </table>
+        <p>この現金の一部でパンを並べる棚を買うと、左側で「現金」が減り、「備品」が増えます。右側の金額は変わりません。</p>
+        <h4>仕訳で見るのは、取引による変化</h4>
+        <p>借入金は、借りると増え、返すと減ります。同じ「借入金」でも、書く側が入れ替わります。</p>
+        <table class="intro-table">
+          <caption>借りたときと返したときの仕訳</caption>
+          <thead><tr><th scope="col">借方（左）</th><th scope="col">貸方（右）</th></tr></thead>
+          <tbody>
+            <tr><th colspan="2" scope="rowgroup">銀行から${fmt(loan)}円を借りた</th></tr>
+            <tr><td>現金 ${fmt(loan)}円<small>資産が増えた</small></td><td><b>借入金 ${fmt(loan)}円</b><small>負債が増えた</small></td></tr>
+          </tbody>
+          <tbody>
+            <tr><th colspan="2" scope="rowgroup">借りた${fmt(loan)}円のうち${fmt(repaid)}円を現金で返した</th></tr>
+            <tr><td><b>借入金 ${fmt(repaid)}円</b><small>負債が減った</small></td><td>現金 ${fmt(repaid)}円<small>資産が減った</small></td></tr>
+          </tbody>
+        </table>
+        <p>返済の仕訳に書くのは、今回返した<strong>${fmt(repaid)}円</strong>です。返済直後の貸借対照表に載る借入金は、残りの<strong>${fmt(loan-repaid)}円</strong>（${fmt(loan)}円 − ${fmt(repaid)}円）です。</p>
+        <h4>借方に書くものは、すべて資産？</h4>
+        <p>パン屋が今月分の家賃を払うのは来月です。それでも、今月分の家賃は今月の費用として借方に書きます。<strong>費用は資産に含めません。</strong></p>
+        <p>利益は「収益 − 費用」で求めます。お店が利益を得ると純資産が増えます。売上などの収益は利益を増やすので、発生したら純資産が増える側（右）に書きます。家賃などの費用は利益を減らすので、発生したら反対側（左）に書きます。</p>
+      </div>
+    </details>`;
+  }
+
   function lessonReview(t, st, si, done, q) {
     const group = (name,title,content) => content
       ? `<details class="lesson-more" data-panel="${name}"><summary>${esc(title)}</summary><div class="more-body">${content}</div></details>` : '';
@@ -892,7 +944,7 @@
     const basic = t.cat==='ledger3' && fig?.k!=='accounts'
       ? group('basics','勘定はいくつある？　基本を確認',`<p>「現金」などの項目名が勘定科目、その科目の金額の増減をまとめる表が勘定です。使う科目ごとに一つずつ表を作ります。</p>${accountExamplesHtml()}`) : '';
     if (!q) return expHtml(st.text) + tutFigHtml(st, done) + details + basic;
-    return group('reading',name,context)
+    return (fig?.sidesStory ? sidesStoryHtml() : '') + group('reading',name,context)
       + group('board',t.cat==='final3' ? '決算の資料を見る（試算表・決算整理事項など）' : '仕訳・勘定の記録を見る',details) + basic;
   }
 
