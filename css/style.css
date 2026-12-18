@@ -328,6 +328,8 @@ table.sheet.result td.c-ng { background: #fff1ef; }
 .tut-done { margin-left: 6px; color: var(--ok); }
 .tut-step-t { margin: 0 0 6px; font-size: 18px; }
 .tut .exp p { margin: 0 0 6px; }
+.tut-goal { margin: 0 0 10px; padding: 8px 12px; border-left: 4px solid #2f9e6e; background: #e6f4ef; border-radius: 0 6px 6px 0; font-size: 15px; font-weight: 600; color: #1e4d3a; }
+.tut-goal-l { display: block; font-size: 12px; font-weight: 700; color: #1e6b4c; margin-bottom: 2px; }
 .tut-board { margin: 16px 0 4px; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 16px; align-items: start; }
 .tut-board > .sheet-notes, .tut-board > .tut-fold, .tut-board > .tut-je { grid-column: 1 / -1; }
 .tut-board .sheet-notes { margin: 0 0 10px; }

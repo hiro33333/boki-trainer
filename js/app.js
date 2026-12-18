@@ -678,6 +678,7 @@
       <div class="card tut">
         <div class="q-meta"><span class="tag type-sheet">チュートリアル</span><span class="q-count">ステップ ${si + 1} / ${n}</span></div>
         <h3 class="tut-step-t">${esc(st.t)}</h3>
+        ${st.goal ? `<p class="tut-goal"><span class="tut-goal-l">このステップでやること</span>${esc(st.goal)}</p>` : ''}
         ${expHtml(st.text)}
         <div class="tut-board">${t.board.map((it) => tutItemHtml(it, si, done)).join('')}</div>
         ${qs ? `<div class="tqs">${qs}</div>` : ''}
