@@ -138,6 +138,39 @@ div.seg {flex-wrap:wrap}
 .intro-post+.intro-post {border-top:1px dashed #c9d9d5;margin-top:8px;padding-top:8px}
 .intro-table .new,.intro-table .tut-blank {display:inline-block;padding:0 6px;border-radius:4px}
 .intro-table .new {background:#fff0b9}
+/* 勘定記入の導入。基本分類と個々の科目を見分けられるように分ける。 */
+.ledger-help {border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:14px}
+.ledger-help summary {font-size:14px;font-weight:bold;cursor:pointer;color:var(--primary)}
+.ledger-help p,.ledger-examples p {line-height:1.75;margin:12px 0}
+.account-groups th:first-child {width:40%}
+.account-groups th+th,.account-groups td {width:60%}
+.account-groups tbody th {background:#f4f9f7;text-align:left;border-top:1px solid var(--line)}
+.account-groups tbody th small {color:var(--muted);font-weight:400;font-size:13px}
+.account-groups tbody td {text-align:left}
+.account-groups button {
+  cursor:pointer;font:inherit;font-size:14px;padding:7px 12px;margin:3px;
+  border-radius:9px;background:#fff;border:1px solid #96c0b8;color:var(--primary-d);
+}
+.account-groups button:hover {background:var(--primary-l)}
+.account-groups button[aria-pressed=true] {background:var(--primary);color:#fff;border-color:var(--primary)}
+.ledger-sample {background:#eaf5f1;color:var(--primary-d);border-radius:12px;padding:12px 16px;line-height:1.75}
+.ledger-sample b,.ledger-sample span {display:block}
+.ledger-sample b {margin-bottom:4px}
+.payment-examples tbody td[colspan] {font-weight:600;background:#f3f8f6;font-size:14px}
+.ledger-direction {font-weight:bold;text-align:center;color:var(--primary-d);margin:14px 0}
+.ledger-pair {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));gap:14px}
+.ledger-post {margin:0}
+.ledger-post caption {text-align:center}
+.ledger-post td {height:48px;font-variant-numeric:tabular-nums}
+.ledger-post .posted {background:#fff9e6}
+.ledger-post .posted span {display:block;font-size:14px}
+.t-wrap .ledger-cols th {font-size:12px;font-weight:500;white-space:normal;padding:4px 1px}
+@media(max-width:520px) {
+  .account-groups button {padding:7px 8px;margin:2px}
+  .account-groups tbody td {padding:4px}
+  .account-groups tbody th small {font-size:12px}
+  .ledger-post .posted span {font-size:13px}
+}
 .tq-opts.intro-sides {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .intro-sides .tq-opt {padding:12px 4px;text-align:center}
 @media (max-width:520px) {

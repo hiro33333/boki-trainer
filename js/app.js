@@ -536,6 +536,8 @@
   // 1ステップずつ説明を読み、問いに答えて進む。答えた結果は画面を離れるまで覚えておく（成績には記録しない）
   const TUT_KEY = KEYS.lessons;
   const resume = local.get(KEYS.resume, {});
+  // 保険料の旧ステップ1を4分割。途中の人は元と同じ内容から再開する。
+  if (resume['tut-ins'] > 0 && !resume.insIntroExpanded) resume['tut-ins'] += 3;
   const tutDone = local.get(TUT_KEY, {}); // 最後のステップまで進んだチュートリアル
   let tut = null;
   const tutsOf = (g, cat) => (typeof TUTORIALS === 'undefined' ? [] : TUTORIALS).filter((t) => t.grade === g && t.cat === cat);
@@ -603,7 +605,9 @@
     const ts = it.tot ? tutVis(it.tot, si, done, qd) : '';
     if (ts) body += `<tr class="total ${ts === 'new' ? 'new' : ''}"><td></td><td>合計</td><td class="num">${fmt(it.tot.m)}</td><td data-mid></td><td>合計</td><td class="num">${fmt(it.tot.m)}</td></tr>`;
     return `<div class="sheet-sec t-wrap"><h4 class="t-name">${esc(it.name)}</h4><table class="sheet t-acct"><colgroup>${'<col class="c-dt"><col class="c-s"><col class="c-m">'.repeat(2)}</colgroup>
-        <thead><tr><th colspan="3">借方</th><th colspan="3" data-mid>貸方</th></tr></thead><tbody>${body}</tbody></table></div>`;
+        <thead><tr><th colspan="3">借方（左）</th><th colspan="3" data-mid>貸方（右）</th></tr>
+          <tr class="ledger-cols"><th>日付</th><th>摘要</th><th>金額</th><th data-mid>日付</th><th>摘要</th><th>金額</th></tr></thead>
+        <tbody>${body}</tbody></table></div>`;
   }
   // 入門編は貸借対照表と仕訳を並べて見比べられるようにする。
   function introFigHtml(f, st) {
@@ -647,6 +651,21 @@
     const f = st.fig;
     if (!f) return '';
     if (f.k === 'intro') return introFigHtml(f, st);
+    if (f.k === 'accounts') return `
+      <table class="intro-table cash-example">
+        <caption>パン屋の現金勘定の見本</caption>
+        <thead><tr><th scope="col">入った現金</th><th scope="col">出ていった現金</th></tr></thead>
+        <tbody><tr>
+          <td><small>4月1日　パンを売った</small><strong>500円</strong></td>
+          <td><small>4月2日　袋を買った</small><strong>100円</strong></td>
+        </tr></tbody>
+      </table>
+      <div class="exp"><h5>勘定はいくつある？</h5>
+        <p>基本は、使う科目ごとに一つです。お店によって必要な科目が違うので、勘定の数は決まっていません。</p>
+        <p>科目は大きく5つに分けられます。ここでは8つの例を見てみましょう。</p>
+      </div>` + accountExamplesHtml();
+    if (f.k === 'payment') return paymentExamplesHtml(st);
+    if (f.k === 'post') return tutPostHtml(f, st);
     const [first, second] = st.qs.map((q) => {
       if (!done) return '？';
       return q.o ? esc(q.o[q.a]) : fmt(q.n);
@@ -712,7 +731,6 @@
           </div>
           <div class="tut-totals"><span>資産合計<br>${answer(second)}</span>＝<span>負債・純資産合計<br>${answer(second)}</span></div>`);
       case 'span': return tutSpanHtml(f, st, figure);
-      case 'post': return tutPostHtml(f, figure);
       default: return '';
     }
   }
@@ -751,27 +769,77 @@
       <p class="tut-span-key"><span class="tut-key use"></span>このステップで見るところ<span class="tut-key dim"></span>当期の費用ではない分</p>
       ${foot ? `<p class="tut-span-foot">${foot}</p>` : ''}`);
   }
-  // 転記の図：仕訳1本を、借方の科目の勘定と貸方の科目の勘定に、片側ずつ書き写す。
-  //   rows の各行：acct の勘定の side 側に「dt・desc・m」を書く。qAcct（あれば）に答えるまでは書き先を「？」にして勘定を出さない。
-  //   qSide に答えるまでは書く側を「？」に、qDesc に答えるまでは摘要を「？」にする
-  function tutPostHtml(f, figure) {
-    const qd = tutQi(tut.step);
-    const blank = '<strong class="tut-blank">？</strong>';
-    const accts = f.rows.map((r) => {
-      const head = `<p class="tut-post-from">${esc(r.from)} → ${r.qAcct != null && qd <= r.qAcct ? blank : `<b>${esc(r.acct)}勘定</b>へ`}</p>`;
-      if (r.qAcct != null && qd <= r.qAcct) return head;
-      const desc = qd > r.qDesc ? `<strong class="new">${esc(r.desc)}</strong>` : blank;
-      const cells = `<td class="new">${esc(r.dt)}</td><td class="new">${desc}</td><td class="num new">${fmt(r.m)}</td>`;
-      const none = '<td></td><td></td><td></td>';
-      const row = qd <= r.qSide
-        ? `<tr><td colspan="6" class="tut-post-q">${esc(r.dt)}　${desc}　${fmt(r.m)}　… ${blank} どちら側に書く？</td></tr>`
-        : `<tr>${r.side === 'd' ? cells + none.replace('<td', '<td data-mid') : none + cells.replace('<td', '<td data-mid')}</tr>`;
-      return `${head}<div class="sheet-sec t-wrap"><h4 class="t-name">${esc(r.acct)}</h4><table class="sheet t-acct"><colgroup>${'<col class="c-dt"><col class="c-s"><col class="c-m">'.repeat(2)}</colgroup>
-        <thead><tr><th colspan="3">借方</th><th colspan="3" data-mid>貸方</th></tr></thead><tbody>${row}</tbody></table></div>`;
-    }).join('');
-    return figure('仕訳を勘定に書き写す（転記）', `
-      <p class="tut-post-je">仕訳：${esc(f.je)}</p>${accts}
-      ${f.foot ? `<p class="tut-span-foot">${esc(f.foot)}</p>` : ''}`);
+  // 勘定の数と、基本の分類の数を区別する。科目名ごとに一つの記録を持つ。
+  const ledgerExamples = new Map([
+    ['現金','レジに入ったパンの代金500円も、袋を買うためにレジから出した100円も、現金勘定に記録します。'],
+    ['普通預金','銀行口座に売上代金が3,000円振り込まれたことも、口座から保険料を支払ったことも、同じ普通預金勘定に記録します。'],
+    ['備品','店で長く使うレジや陳列棚などを備品として買ったときや、売って手放したときに記録します。'],
+    ['借入金','銀行からいくら借りて、そのうちいくら返したかを記録します。利息は別の科目に記録します。'],
+    ['資本金','株主が出資した金額のうち、会社が資本金とした金額を記録します。'],
+    ['売上','店頭で現金販売したパンの代金も、後払いで販売したパンの代金も、販売時にこの表に記録します。'],
+    ['保険料','店の火災保険料を費用として記録します。現金で払っても、預金から払っても、保険料を記録する表は同じです。'],
+    ['支払家賃','店を借りるためにかかった家賃を記録します。4月分も5月分も同じ表に記録します。']
+  ]);
+  function accountExamplesHtml() {
+    const groups = [
+      ['資産','持っているお金や物など',['現金','普通預金','備品']],
+      ['負債','後で支払う義務など',['借入金']],
+      ['純資産','資産から負債を引いた残り',['資本金']],
+      ['収益','利益を増やすもと',['売上']],
+      ['費用','収益から差し引く金額',['保険料','支払家賃']]
+    ];
+    const count = groups.reduce((sum,g)=>sum+g[2].length,0);
+    return `<div class="ledger-examples">
+      <table class="intro-table account-groups">
+        <caption>科目名を押すと、何を記録するか分かります</caption>
+        <thead><tr><th scope="col">基本の5分類</th><th scope="col">科目の例（${count}つ）</th></tr></thead>
+        <tbody>${groups.map(([group,meaning,names])=>`<tr>
+          <th scope="row">${esc(group)}<small>${esc(meaning)}</small></th>
+          <td>${names.map(name=>`<button type="button" data-act="ledgerExample" data-arg="${esc(name)}" aria-pressed="${name==='現金'}">${esc(name)}</button>`).join('')}</td>
+        </tr>`).join('')}</tbody>
+      </table>
+      <div class="ledger-sample" role="status"><b>現金勘定</b><span>${esc(ledgerExamples.get('現金'))}</span></div>
+      <p>この表の${count}つの科目を使うなら、勘定も${count}つです。「現金」と「普通預金」はどちらも資産ですが、金額を別々に調べられるように表を分けます。</p>
+    </div>`;
+  }
+
+  function paymentExamplesHtml(st) {
+    const second = tutFigVal({q:0}, st);
+    return `<table class="intro-table payment-examples">
+      <caption>支払い方を変えて比べてみよう</caption>
+      <thead><tr><th scope="col">普通預金から払う</th><th scope="col">現金で払う</th></tr></thead>
+      <tbody>
+        <tr><td colspan="2">何のために払った？</td></tr>
+        <tr><td>保険料勘定</td><td>保険料勘定</td></tr>
+        <tr><td colspan="2">どのお金が減った？</td></tr>
+        <tr><td>普通預金勘定</td><td>${second}</td></tr>
+      </tbody>
+    </table>
+    <p>取引によって使う勘定は変わります。たとえば、パンを売って代金を現金で受け取れば、「現金」と「売上」の二つです。</p>`;
+  }
+
+  // 金額を写す側と、摘要に書く相手科目を別のステップで練習する。
+  function tutPostHtml(f, st) {
+    const sides = f.mode === 'sides', answered = tutQi(tut.step);
+    const entry = {title:'10月1日の仕訳', debit:[['保険料',12000,'費用を記録']],
+      credit:[['普通預金',12000,'預金が減った']]};
+    const names = [entry.debit[0][0], entry.credit[0][0]];
+    const tables = names.map((name,i)=>{
+      const pending = sides && answered <= i;
+      const line = sides ? '12,000円' :
+        `<span>日付　10月1日</span><span>摘要　${tutFigVal({q:i},st)}</span><span>金額　12,000円</span>`;
+      const cell = index => {
+        return index === i ? `<td class="posted">${line}</td>` : '<td></td>';
+      };
+      return `<table class="intro-table ledger-post">
+        <caption>${esc(name)}勘定</caption>
+        <thead><tr><th scope="col">借方（左）</th><th scope="col">貸方（右）</th></tr></thead>
+        <tbody><tr>${pending ? '<td colspan="2">12,000円を写すのは左右どちら？</td>' : cell(0)+cell(1)}</tr></tbody>
+      </table>`;
+    });
+    return introFigHtml({entries:[entry]},st) +
+      `<p class="ledger-direction">${sides?'↓ 同じ名前の表の、同じ側に金額を写します':'↓ 摘要には、仕訳の反対側の科目名を書きます'}</p>
+       <div class="ledger-pair">${tables.join('')}</div>`;
   }
   function tutQHtml(q, r, cur) {
     const ansText = q.o ? q.o[q.a] : `${fmt(q.n)} ${q.u || ''}`;
@@ -794,7 +862,7 @@
       tutDone[t.id] = Date.now(); local.set(TUT_KEY, tutDone);
       delete resume[t.id];
     } else resume[t.id] = si;
-    local.set(KEYS.resume, resume);
+    local.set(KEYS.resume, {...resume, insIntroExpanded:true});
     const qs = (st.qs || []).map((q, i) => tutQHtml(q, tut.res[si][i], i === qi)).join('');
     const back = '<button class="btn ghost" data-act="tprev"' + (si ? '' : ' disabled') + '>← 前へ</button>';
     const passed = tut.res[si].length > 0 && tut.res[si].every(r => r.ok);
@@ -812,6 +880,11 @@
         <div class="q-meta"><span class="tag type-sheet">レッスン</span><span class="q-count">ステップ ${si + 1} / ${n}</span></div>
         <h3 class="tut-step-t">${esc(st.t)}</h3>
         ${st.goal ? `<p class="tut-goal"><span class="tut-goal-l">このステップでやること</span>${esc(st.goal)}</p>` : ''}
+        ${t.cat==='ledger3' && st.fig?.k!=='accounts' ?
+          `<details class="ledger-help"><summary>勘定はいくつある？　基本を確認</summary>
+            <p>「現金」などの項目名が勘定科目、その科目の金額の増減をまとめる表が勘定です。使う科目ごとに一つずつ表を作るので、お店によって数は変わります。</p>
+            ${accountExamplesHtml()}
+          </details>` : ''}
         ${expHtml(st.text)}
         ${st.chart ? `<div class="lesson-chart">${st.chart.map(([title,value]) => `<div><span>${esc(title)}</span><b>${esc(value)}</b></div>`).join('')}</div>` : ''}
         ${tutFigHtml(st, done)}
@@ -1862,6 +1935,14 @@
         render();
         const panel=$app.querySelector('.progress-sync');
         if (panel) { panel.open=true; panel.querySelector('button').focus(); }
+        break;
+      }
+      case 'ledgerExample': {
+        const box = el.closest('.ledger-examples');
+        if (!box || !ledgerExamples.has(arg)) break;
+        box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === el)));
+        box.querySelector('.ledger-sample b').textContent = arg + '勘定';
+        box.querySelector('.ledger-sample span').textContent = ledgerExamples.get(arg);
         break;
       }
       case 'nav': go(arg); break;

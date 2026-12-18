@@ -1,7 +1,7 @@
 // 開発用。実際の学習記録に触れず、メモリー上のページで試す。
 'use strict';
 process.chdir(require('node:path').resolve(__dirname,'..'));
-function setup(viewport){
+function setup(viewport,previous){
 const {JSDOM}=require('jsdom'), fs=require('fs'),assert=require('assert/strict');
 const html=fs.readFileSync('index.html','utf8'),dom=new JSDOM(html,{url:'https://test.invalid/study/',runScripts:'outside-only',pretendToBeVisual:true});
 const w=dom.window,doc=w.document,$=s=>doc.querySelector(s),$$=s=>Array.from(doc.querySelectorAll(s)),session=()=>w.__boki.session();
@@ -11,6 +11,7 @@ w.Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 
 const errors=[];w.addEventListener("error",e=>{errors.push(e.error);console.error("ERROR",e.error.message)});
 w.matchMedia=q=>({matches:viewport==='small'?q.includes('max-width: 640px'):viewport==='large' && (q.includes('min-width') || q.includes('landscape')),addEventListener(){}});w.scrollTo=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};w.HTMLElement.prototype.getContext=()=>null;
 w.localStorage.setItem("boki.stats",'{"test":"intact"}');
+if(previous)w.localStorage.setItem('study.v2.resume',JSON.stringify(previous));
 const code=$$('script[src]').map(s=>fs.readFileSync(s.getAttribute('src').split('?')[0],'utf8')).join('\n');
 w.eval(code.replace('window.__boki =','Object.assign(window,{READINGS,accountTerm,check,isBlank,userAnswerHtml,termsIn,gradeSummary,sheetScore,makeQuestion,finishTest,tickTimer,startPractice,getTut:()=>tut,QUESTIONS,TUTORIALS,CATEGORIES,GLOSSARY});window.__boki ='));
 const click=(act,arg)=>{const sel='[data-act="'+act+'"]'+(arg==null?'':'[data-arg="'+arg+'"]');const el=$(sel); assert.ok(el,'missing '+sel+' in '+$('#app').textContent.trim().slice(0,160));assert(!el.disabled,'disabled '+sel);el.click();assert.equal(errors.length,0)};
@@ -97,6 +98,61 @@ console.log('Issues',issues.size, Array.from(issues).slice(0,10));
 assert(!issues.size);w.close();
 }
 
+function checkLedger(){
+ const {w,$,$$,click,assert}=setup('small');
+ const choose=label=>{
+   const {t,step}=w.getTut();
+   const q=t.steps[step].qs[$$('.tq.done').length];
+   click('tans',q.o.indexOf(label));
+ };
+ click('tut','tut-ins');
+ assert.equal(w.getTut().t.steps.length,12);
+ assert.equal($('.tut-board .t-acct'),null);
+ assert.deepEqual($$('.cash-example strong').map(el=>el.textContent),['500円','100円']);
+ assert.equal($$('.account-groups tbody tr').length,5);
+ assert.equal($$('.account-groups button').length,8);
+ click('ledgerExample','普通預金');
+ assert.equal($('.ledger-sample b').textContent,'普通預金勘定');
+ assert.match($('.ledger-sample span').textContent,/振り込まれ/);
+ assert.equal($$('.account-groups button[aria-pressed=true]').length,1);
+ assert.equal($('.tq.done'),null);
+ choose('普通預金勘定');click('tnext');
+ assert($('.ledger-help'));
+ assert($('.payment-examples .tut-blank'));
+ choose('現金勘定');
+ assert.equal($('.payment-examples .new').textContent,'現金勘定');
+ click('tnext');
+ assert.deepEqual($$('.ledger-post caption').map(el=>el.textContent),['保険料勘定','普通預金勘定']);
+ assert.equal($$('.ledger-post .posted').length,0);
+ click('tans',0);
+ assert.equal($('.ledger-post .posted:first-child').textContent,'12,000円');
+ assert.equal($$('.ledger-post .posted').length,1);
+ click('tans',1);
+ assert.equal($('.ledger-post .posted:last-child').textContent,'12,000円');
+ click('tnext');
+ assert.equal($$('.ledger-post .tut-blank').length,2);
+ choose('普通預金');
+ assert.equal($('.ledger-post .new').textContent,'普通預金');
+ assert.equal($$('.ledger-post .tut-blank').length,1);
+ choose('保険料');
+ assert.deepEqual($$('.ledger-post .new').map(el=>el.textContent),['普通預金','保険料']);
+ assert.equal($('.tut-board .t-acct'),null);
+ click('tnext');
+ assert.deepEqual($$('.tut-board .t-name').map(el=>el.textContent),['前払保険料']);
+ w.close();
+ // 旧版のステップ4は新版のステップ7に当たる。2回目の起動では再度ずらさない。
+ let saved={'tut-ins':3};
+ for(let i=0;i<2;i++){
+   const page=setup('small',saved);
+   page.click('tut','tut-ins');
+   assert.equal(page.w.getTut().step,6);
+   assert.match(page.$('.tut-step-t').textContent,/10月1日|10\/1/);
+   saved=JSON.parse(page.w.localStorage.getItem('study.v2.resume'));
+   page.w.close();
+ }
+ console.log('Ledger examples, posting, previous resume OK');
+}
+
 function checkStudy(){
  const {w,doc,$,$$,assert,errors,answer,fill,session,click}=setup();
 function home(g){$('#logo').click();click('grade',g);}
@@ -104,6 +160,7 @@ for(const t of w.TUTORIALS){
  home(t.grade);click('tut',t.id);
  for(let i=0;i<t.steps.length;i++){
    const step=w.getTut().t.steps[i];
+   if (t.id==='tut-ins' && i===11) assert.deepEqual($$('.tut-board .total .num').map(el=>el.textContent),['18,000','18,000','12,000','12,000']);
    if (t.id==='guide-intro') {
      if (i===1 || i===3) {
        assert.deepEqual($$('.intro-balance tbody strong').map(n=>n.textContent),['2,000円','800円','1,200円']);
@@ -309,6 +366,7 @@ checkFloatingStyles();
 checkFloatingAndZero('small');
 checkFloatingAndZero('large');
 checkProblems();
+checkLedger();
 checkStudy();
 checkDesktop();
 checkReview().catch(error=>{console.error(error);process.exitCode=1;});
