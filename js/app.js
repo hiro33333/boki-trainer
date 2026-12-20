@@ -1073,6 +1073,7 @@
   const lessonExamples={
     intro:['basic-sale','basic-later','basic-collect','basic-stock','basic-bill','basic-pay','basic-deposit','basic-rent'],
     cash:['3-07','3-63','3-01'],sales:['3-18','3-71'],receivables:['3-19','3-20','3-74'],
+    'guide-shipping':['3-09','3-65','3-10','3-70'],
     bad:['3-29','3-80','3-78'],fixed:['3-33','3-34'],tax_pay:['3-36','3-84'],closing:['3-89','3-43','3-92'],
     equity:['3-49','3-94'],books:['3-56','3-54','3-98'],
     'tut-ins':['3-s03'],'tut-int':['3-s04'],'tut-final':['3-s01','3-s02'],

@@ -264,6 +264,15 @@ for(const t of w.TUTORIALS){
    if(story)assert($('.lesson-notes .sides-story').open);
    if(t.id==='guide-intro' && i===5) assert.equal($('.intro-entry .new').textContent,'売掛金');
    if(t.id==='guide-intro' && i===6) assert.equal($('.intro-entry tfoot .new').textContent,'1,000');
+   if(t.id==='guide-shipping') {
+     const rows=$$('.intro-entry .intro-post>div').map(el=>el.textContent);
+     assert.deepEqual(rows,[
+       ['売掛金10,000円','発送費500円','売上10,000円','現金500円'],
+       ['売掛金10,500円','発送費500円','売上10,500円','現金500円'],
+       ['仕入10,500円','買掛金10,000円','現金500円'],
+       ['仕入10,000円','立替金500円','買掛金10,000円','現金500円']
+     ][i]);
+   }
    if(step.fig?.k==='span'){
      assert.equal($('.tut-key.use').textContent,'★');
      assert($('.tut-seg.use'));
@@ -280,6 +289,14 @@ for(const t of w.TUTORIALS){
    if(i<t.steps.length-1)click('tnext')
  }
  assert($('[data-act=guided]'));click('guided');assert(session().list.every(q=>q.grade===t.grade));assert(session().list.some(q=>q.cat===t.cat));
+ if(t.id==='guide-shipping') {
+   assert.deepEqual(Array.from(session().list,q=>q.id),['3-09','3-65','3-10','3-70']);
+   for(const [i,q] of session().list.entries()){
+     const term=i<2?'売上諸掛':'仕入諸掛';
+     assert(w.termsIn(q).some(entry=>entry.t===term),q.id);
+     assert(q.exp.includes(term),q.id);
+   }
+ }
 }
 console.log('Lessons OK',w.TUTORIALS.length);
 home(3);click('nav','words');$('#word-search').value='売掛金';$('#word-search').dispatchEvent(new w.Event('input',{bubbles:true}));assert($$('.terms dt').some(t=>t.textContent==='売掛金'));
@@ -291,10 +308,11 @@ for (const key of ['借方','貸方','かりかた','かしかた','借方貸方
   assert(!$('.sides-story').open);
 }
 assert.deepEqual($$('.terms dt').map(t=>t.textContent),['借方','貸方']);
-for (const key of ['うりかけきん','ウリカケキン','ｳﾘｶｹｷﾝ']) {
+for (const [key,term] of [['うりかけきん','売掛金'],['ウリカケキン','売掛金'],['ｳﾘｶｹｷﾝ','売掛金'],
+  ['うりあげしょがかり','売上諸掛'],['売上諸掛り','売上諸掛'],['しいれしょがかり','仕入諸掛']]) {
   $('#word-search').value=key;
   $('#word-search').dispatchEvent(new w.Event('input',{bubbles:true}));
-  assert.equal($('.terms dt').textContent,'売掛金');
+  assert.equal($('.terms dt').textContent,term);
 }
 const names=w.termsIn(w.makeQuestion(w.QUESTIONS.find(q=>q.id==='3-01'))).map(t=>t.t);console.log('terms',names);assert(names.includes('売掛金')&&names.includes('債権'));
 for(const g of [3,2]){
