@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>仕訳でわかる簿記用語8つ｜パン屋の帳簿</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1480px;padding:26px 4%;color:#153738;background:#fcfaf1;font:16px/1.6 "Yu Gothic UI",Meiryo,sans-serif}
+header,nav h2,button{display:flex;align-items:center;justify-content:space-between}
+header{gap:16px;border-bottom:2px solid #254441;padding-bottom:12px;margin-bottom:22px}
+header b{font-size:16px;letter-spacing:.07em;color:#0e6553}
+header small{font-size:13px;color:#46625d}
+h1,h2,p{margin:0}
+h1{font-size:clamp(23px,2.1vw,35px);letter-spacing:.025em}
+main{display:grid;grid-template-columns:minmax(0,1fr) clamp(290px,26vw,350px);gap:3%}
+video{width:100%;aspect-ratio:16/9;background:#143334;display:block;border-radius:7px;box-shadow:0 2px 6px #12302f21}
+button{font:inherit;color:inherit;cursor:pointer;background:transparent;border:0}
+button:hover, button:focus-visible{background:#fff0c4}
+button:focus-visible,summary:focus-visible{outline:3px solid #cf7943;outline-offset:1px}
+nav h2{font-size:20px;margin:0 0 9px}
+nav h2 button{font-size:14px;border:1px solid #b8c4b6;border-radius:5px;padding:5px 10px}
+#list button{width:100%;border-top:1px solid #d5dacf;text-align:left;padding:9px 12px;min-height:66px;border-left:4px solid transparent}
+#list button:last-child{border-bottom:1px solid #d5dacf}
+#list button[aria-current]{border-left-color:#096354;background:#e1f0e5}
+#list b{display:block;font-size:18px}
+#list small{display:block;color:#4a655e;font-size:13px}
+time{color:#a23c21;font:600 15px/1.4 Consolas,monospace}
+article{padding-top:15px}
+h2{font-size:21px}
+p{margin:4px 0 11px;line-height:1.8}
+summary{cursor:pointer;color:#17574d;font-weight:700}
+table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:left;margin-top:8px}
+th,td{width:50%;padding:5px 10px;color:#0f5c46;border:1px solid #b5c2ba;vertical-align:top}
+td{white-space:pre-line;background:white;font-weight:600}
+td+td{color:#244c7d}
+th{background:#11624e;color:white}
+th+th{background:#234f83}
+aside{font-size:13px;color:#4a655e;margin:15px 5px}
+@media(max-width:860px){body{padding:14px 4%}main{display:block}header small{display:none}header{margin-bottom:14px}nav{margin-top:22px}#list{display:grid;grid-template-columns:1fr 1fr;gap:0 5px}}
+@media(max-width:565px){#list{grid-template-columns:1fr}body{font-size:15px}th,td{padding:4px;font-size:13px}}
+</style>
+<header><div><b>パン屋の帳簿　／　第2回 補講</b><h1>仕訳でわかる簿記用語8つ</h1></div><small>日商簿記　3級の復習と2級の先取り</small></header>
+<main>
+<section>
+<video controls playsinline preload="metadata" poster="narration/cover.jpg" src="narration/video.mp4" aria-label="第2回補講　字幕付き"></video>
+<article hidden>
+<h2 id="word"></h2>
+<p id="meaning"></p>
+<details><summary>この例の仕訳を見る</summary>
+<table><thead><tr><th>借方</th><th>貸方</th></tr></thead><tbody><tr><td id="dr"></td><td id="cr"></td></tr></tbody></table>
+</details>
+</article>
+</section>
+<nav aria-label="用語別の再生位置">
+<h2>用語から見る<button type="button" id="first">最初から再生</button></h2>
+<div id="list"></div>
+<aside>不渡手形は旧教材の補足です。2027年度から日商簿記の出題区分表で紙の手形に関する項目が削除されます。</aside>
+</nav>
+</main>
+<script>
+const items = [
+ ['のれん','事業を買ったときの差額',{reason},'{time.reason}',0,
+ 'パン屋を引き継ぐために支払った1,000万円と、引き継いだ資産から負債を引いた800万円。その差額200万円を、買い手は「のれん」という資産に計上します。',
+ '土地　600万円\n建物　300万円\nのれん　200万円','普通預金　1,000万円\n借入金　100万円'],
+ ['償却','しょうきゃく',{oven},'{time.oven}',{oven},
+ '長く使う資産の取得額を、使う期間に分けて費用にします。15万円のオーブンを5年間使い、最後の価値をゼロとすると、毎年の減価償却費は3万円です。',
+ '減価償却費　3万円','備品減価償却累計額　3万円'],
+ ['ソフトウェア','予約管理ソフトの購入と決算',{soft},'{time.soft}',{soft},
+ '自社用に買った予約管理ソフトの例です。購入時に資産にした30万円を5年間に分け、1年目の決算で6万円を費用にします。資産として残るのは24万円です。',
+ 'ソフトウェア償却　6万円','ソフトウェア　6万円'],
+ ['有価証券','ゆうかしょうけん',{shares},'{time.shares}',{shares},
+ '株式や国債などを指します。この例では株式を短期の値上がりで利益を得るために買ったので、買い手は「売買目的有価証券」を使います。',
+ '売買目的有価証券　10万円','普通預金　10万円'],
+ ['株式申込証拠金','かぶしきもうしこみしょうこきん',{offer},'{time.offer}',{offer},
+ 'パン屋が新株の申し込みに伴って受け取ったお金です。ここでは全株を割り当てるとし、払込期日までは、お金の置き場所を「別段預金」、集まった理由を「株式申込証拠金」で示します。',
+ '別段預金　100万円','株式申込証拠金　100万円'],
+ ['資本準備金','しほんじゅんびきん',{capital},'{time.capital}',{capital},
+ '今回の出資100万円のうち、資本金に入れなかった50万円です。払込期日に出資の内訳を記録します。預金の移動は別の仕訳です。',
+ '株式申込証拠金　100万円','資本金　50万円\n資本準備金　50万円'],
+ ['繰入','くりいれ',{topup},'{time.topup}',{loss},
+ 'ここでは、回収できないと見込んだ分を貸倒引当金に追加することです。差額補充法では、必要な4,000円と今ある1,000円の差額3,000円を、今回の費用とします。',
+ '貸倒引当金繰入　3,000円','貸倒引当金　3,000円'],
+ ['不渡手形','ふわたりてがた　／　旧教材の補足',{old},'{time.old}',{old},
+ '期日に決済されなかった手形です。この例では相手に支払いを求める権利が残るため、受取手形から不渡手形に移します。手数料などの立て替えはありません。',
+ '不渡手形　5万円','受取手形　5万円']
+];
+const $ = s=>document.querySelector(s);
+const v=$('video');
+let active = -1;
+function show(i) {
+ if(i===active)return;
+ active=i;
+ document.querySelectorAll('#list button').forEach((b,j)=>{if(j===i)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')});
+ const a=items[i];
+ $('#word').textContent=a[0];
+ $('#meaning').textContent=a[5];
+ $('#dr').textContent=a[6];
+ $('#cr').textContent=a[7];
+ $('details').open=false;
+}
+function jump(time) {
+ v.currentTime=time;
+ v.play().catch(()=>v.focus());
+ if(v.getBoundingClientRect().top<0)v.scrollIntoView({block:'start'});
+}
+items.forEach(([word,kana,t,stamp])=>{
+ const b=document.createElement('button');
+ b.type='button';
+ b.innerHTML='<span><b>'+word+'</b><small>'+kana+'</small></span><time>'+stamp+'</time>';
+ b.onclick=()=>jump(t);
+ $('#list').append(b);
+});
+$('#first').onclick=()=>jump(0);
+const questions={questions};
+v.ontimeupdate=()=>{
+ const t=v.currentTime;
+ const hide=t<{reason} || t>={end} || (t>={recap} && t<{old}) || questions.some(([a,b])=>t>=a && t<b);
+ $('article').hidden=hide;
+ if(t>={end} || (t>={recap} && t<{old})){
+  $('#list [aria-current]')?.removeAttribute('aria-current');
+  active=-1;
+  return;
+ }
+ show(items.findLastIndex(a=>a[4]<=t));
+};
+show(0);
+</script>
+</html>

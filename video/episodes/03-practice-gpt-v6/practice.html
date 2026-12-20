@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ja">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手付金と掛けの仕訳｜復習問題</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;color:#182522;max-width:980px;padding:clamp(14px,3vw,36px);font:16px/1.8 "Yu Gothic",sans-serif}
+header,nav{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header{border-bottom:2px solid #293733;padding:2px 0 10px;font-size:14px}
+h1,p{margin:0}
+h1{font-size:clamp(18px,2.5vw,23px);margin:24px 0 12px}
+main{font-family:"Yu Mincho",serif;font-weight:600}
+#stem{font-size:clamp(19px,2.4vw,25px);margin-bottom:14px}
+#words{font-size:17px;margin-bottom:28px}
+small{font-size:14px}
+table{border-collapse:collapse;width:100%;table-layout:fixed}
+caption{text-align:right;font-size:14px}
+td,th{border:1px solid #53655f;padding:9px 7px}
+td:nth-child(3),th:nth-child(3){border-left:3px double #53655f}
+select,input,button,a{font:inherit}
+select,input{width:100%;font-size:18px;min-height:46px;color:inherit;background:white;border:1px solid #bdc8c4;border-radius:2px;padding:0 6px}
+input{text-align:right;font-variant-numeric:tabular-nums}
+button,a{background:white;border:1px solid #214540;color:#183f38;text-decoration:none;border-radius:4px;font-weight:bold;padding:8px 15px;cursor:pointer}
+button:hover,a:hover{background:#e5f3ec}
+button[type=submit]{background:#184f43;color:white;padding-inline:30px}
+button[type=submit]:hover{background:#0c3e33}
+nav{margin:20px 0 14px;justify-content:flex-start}
+#notice{margin:12px 0;min-height:34px;font-weight:bold;color:#9d3815}
+#notice.ok{color:#135447}
+#answers{margin:14px 0 25px;padding:10px 16px;background:#f5f9f6;border-left:3px solid #184f43}
+#answers p{margin:8px 0}
+#answers strong{color:#126250}
+#answers p:nth-child(2) strong{color:#204c85}
+footer{border-top:1px solid #859890;margin-top:24px;padding-top:18px}
+footer a{display:inline-block;margin-top:12px}
+aside{font-size:14px;color:#4b6059;margin-top:18px}
+@media(max-width:630px){
+thead{display:none}
+tr{display:grid;grid-template-columns:56% 44%}
+td{border:none!important;padding:4px}
+td:before{content:attr(data-label);font-size:14px}
+td:nth-child(-n+2):before{color:#0a6251}
+td:nth-child(n+3):before{color:#204c85}
+tr+tr{margin-top:14px;border-top:1px solid #7d9387;padding-top:8px}
+button,a{padding:7px 10px}
+}
+
+.picker{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.picker button{padding:8px 0;font-size:15px}
+.picker [aria-pressed=true]{background:#e3f0ea;box-shadow:inset 0 -4px #184f43}
+@media(max-width:700px){.picker{grid-template-columns:1fr 1fr}}
+#freightMode{border-block:1px solid #bdc8c4;margin:12px 0;padding:12px 0 16px}
+#freightMode p{font-size:15px;font-weight:bold;margin-bottom:8px}
+#freightMode>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#freightMode button{font-size:15px;padding:7px 4px}
+#freightMode button[aria-pressed=true]{background:#fff2cf;border-color:#a06d22;color:#643e07}
+@media(max-width:670px){#freightMode>div{grid-template-columns:1fr}#freightMode button{text-align:left;padding:6px 14px}}
+</style>
+<header><b>簿記３級　仕訳練習</b><span id="side"></span></header>
+<nav class="picker" aria-label="問題を選ぶ">
+<button type="button">問１　商品の仕入れ</button>
+<button type="button">問２　商品の販売</button>
+<button type="button">問３　引取運賃</button>
+<button type="button">問４　売掛金の回収</button>
+</nav>
+<section id="freightMode" hidden aria-label="問３の送料の条件">
+<p>問３　送料の条件を選び、パン屋の仕訳を比べましょう。</p>
+<div><button type="button">① 当店負担・当店払い</button><button type="button">② 工場負担・工場払い</button><button type="button">③ 工場負担・当店が立て替え</button></div>
+</section>
+<main>
+<h1>次の取引について、三分法により仕訳しなさい。</h1>
+<p id="stem"></p><p id="words"></p></main>
+<form>
+<table><caption>使わない欄は空欄にしてください。（単位：円）</caption>
+<thead><tr><th>借方科目</th><th>金額</th><th>貸方科目</th><th>金額</th></tr></thead><tbody></tbody></table>
+<nav><button type="submit">採点する</button><button type="button" id="key">解説を見る</button><button type="button" id="turn">売り手で解く</button><button type="button" id="another">金額を変える</button></nav>
+<div id="notice" role="status"></div><div id="answers" hidden></div>
+</form>
+<footer>
+<b>次の練習</b>
+<p>簿記トレーナーで「3級」→「分野別に学習」→「商品売買」→「練習する」と進むと、商品売買のいろいろな仕訳に挑戦できます。</p>
+<a href="https://hiro33333.github.io/boki-trainer/" target="_blank" rel="noopener">簿記トレーナーを開く ↗</a>
+<aside>第3回の復習用です。問1・2は簿記トレーナーの収録問題で、金額を動画から変えています。問3・4は動画用の応用問題です。入力内容はこのページ内でのみ採点します。</aside>
+</footer>
+<script>
+__EXTRA__
+const questions=__QUESTIONS__;
+const $=s=>document.querySelector(s);
+const money=n=>n.toLocaleString('ja-JP');
+let level=0,freightMode=0,solution;
+const freightButtons=[...document.querySelectorAll('#freightMode button')];
+const currentExtra=()=>level===2?freightKinds[freightMode]:extra[level-2];
+freightButtons.forEach((b,i)=>b.onclick=()=>{if(freightMode!==i){freightMode=i;prepare()}});
+const values=[{a:420000,d:60000}, ...extra.map(q=>({...q.base}))];
+const pickers=[...document.querySelectorAll('.picker button')];
+const groupIndex=()=>Math.max(0,level-1);
+function prepare(){
+ const sale=level===1;
+ const advanced=currentExtra();
+ $('#freightMode').hidden=level!==2;
+ freightButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===freightMode)));
+ const q=advanced||questions[level],amount=values[groupIndex()];
+ const {a,d}=amount;
+ const entries={...amount,r:a-d};
+ const parts=advanced?q.entries(amount):q.parts.map(side=>side.map(([name,key])=>[name,entries[key]]));
+ solution=parts;
+ pickers.forEach((btn,i)=>btn.setAttribute('aria-pressed',String(i===level)));
+ $('h1').textContent=advanced?'次の取引を三分法により一つの仕訳にまとめなさい。':'次の取引について、三分法により仕訳しなさい。';
+ $('#side').textContent=advanced?'応用　パン屋':sale?'売り手　ジャムの仕入先':'買い手　パン屋';
+ $('#turn').hidden=!!advanced;
+ $('#turn').textContent=sale?'買い手で解く':'売り手で解く';
+ $('#stem').textContent=wordValues(advanced?q.lines.flat().join(''):q.text,amount);
+ $('#words').textContent='〔勘定科目〕　'+q.choices.join('　');
+ const opts='<option value=""></option>'+q.choices.map(n=>'<option>'+n+'</option>').join('');
+ $('tbody').innerHTML=(advanced?[1,2,3]:[1,2]).map(i=>'<tr>'+['借方','貸方'].map(side=>`<td data-label="${side}科目"><select aria-label="${side}科目${i}">${opts}</select></td><td data-label="${side}金額"><input aria-label="${side}金額${i}" inputmode="numeric" autocomplete="off"></td>`).join('')+'</tr>').join('');
+ $('#notice').textContent='';$('#answers').hidden=true;
+ $('#answers').innerHTML=parts.map((side,i)=>'<p><strong>'+['借方','貸方'][i]+'</strong>　'+side.map(([n,v])=>n+' '+money(v)+'円').join('、')+'</p>').join('')+
+ (advanced?'<p>'+q.solution(amount,money)+'</p>': '<p>商品代金 '+money(a)+'円 − 手付金 '+money(d)+'円 ＝ 残額 '+money(a-d)+'円</p><p>'+(sale?'売上は引き渡した商品の総額です。商品を渡す義務が消えるので前受金を借方に書き、残額は売掛金にします。':'仕入は受け取った商品の総額です。商品を受け取る権利が消えるので前払金を貸方に書き、残額は買掛金にします。')+'</p>');
+ label();
+}
+$('#key').onclick=()=>{$('#answers').hidden=!$('#answers').hidden;label()};
+function label(){$('#key').textContent=$('#answers').hidden?'解説を見る':'解説を閉じる'}
+pickers.forEach((btn,i)=>btn.onclick=()=>{if(i!==level){level=i;prepare()}});
+$('#turn').onclick=()=>{level=1-level;prepare()};
+$('#another').onclick=()=>{
+ const v=values[groupIndex()],previous=v.a;
+ const rand=(min,max)=>min+Math.floor(Math.random()*(max-min+1));
+ do{v.a=rand(20,60)*10000}while(previous===v.a);
+ v.d=rand(1,Math.floor(v.a/50000))*10000;
+ if(level===2)v.f=rand(2,8)*1000;
+ if(level===3){
+   v.p=rand(5,15)*10000;
+   v.c=rand(4,Math.floor((v.a-v.d+v.p)/10000)-4)*10000;
+ }
+ prepare();
+};
+function readSide(idx){
+ const all=[...$('tbody').rows].map(row=>{
+   const name=row.cells[idx*2].firstChild.value,raw=row.cells[idx*2+1].firstChild.value.normalize('NFKC').replace(/[¥,円\s]/g,'');
+   return [name,raw];
+ });
+ return all.filter(([name,raw])=>name||raw);
+}
+$('form').oninput=()=>{$('#notice').textContent=''};
+$('form').onsubmit=e=>{
+ e.preventDefault();
+ const sides=[readSide(0),readSide(1)];
+ const notice=$('#notice');notice.className='';
+ for(const [i,side] of sides.entries()){
+   const name=['借方','貸方'][i];
+   if(!side.length||side.some(([n,v])=>!n||!/^\d+$/.test(v)||Number(v)<=0)){notice.textContent=name+'に科目と金額をセットで入力してください。';return}
+   const target=solution[i];
+   if(side.length!==target.length||target.some(([n])=>!side.some(([x])=>x===n))){notice.textContent=name+'の科目を見直しましょう。'+(currentExtra()?.hint||'手付金を払った側か、受け取った側かに注目してください。');return}
+   if(target.some(([n,v])=>!side.some(([x,m])=>n===x&&Number(m)===v))){notice.textContent=name+'の金額を見直しましょう。'+(currentExtra()?.hint||'商品全体の代金と、後払いの残額を区別してください。');return}
+ }
+ notice.className='ok';notice.textContent='正解です。借方も貸方も合計 '+money(solution[0].reduce((t,[,v])=>t+v,0))+'円です。';$('#answers').hidden=false;label()
+};
+prepare();
+</script></html>

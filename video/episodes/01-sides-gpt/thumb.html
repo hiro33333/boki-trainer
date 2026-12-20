@@ -1,0 +1,26 @@
+<!doctype html><html lang="ja"><meta charset="utf-8">
+<title>借りたのに、なぜ貸方？</title>
+<link rel="stylesheet" href="./paper.css">
+<style>
+html,body{width:auto;height:auto;overflow:visible}
+.thumb {width:1280px;height:720px;position:relative;overflow:hidden}
+.thumb .coverPic{width:605px;right:-14px;bottom:52px}
+.thumb .mark{margin-left:12px}
+.thumb h1{position:absolute;top:149px;left:60px;font:900 112px/1.28 var(--display);letter-spacing:-.065em;margin:0}
+.thumb h1 b{color:var(--cr-strong);font:inherit;font-size:149px;letter-spacing:-.06em}
+.thumb h1 .big{font-size:140px}
+.thumb .line{position:absolute;top:591px;left:68px;font-size:47px;font-weight:bold;line-height:1.6;border-block:3px solid var(--ink);letter-spacing:.06em}
+.thumb .label{position:absolute;left:64px;top:58px;background:var(--ink);color:var(--paper);padding:11px 26px;font-weight:bold;font-size:38px;letter-spacing:.05em}
+.thumb::after {content:"";position:absolute;left:0;right:0;height:18px;bottom:0;background:repeating-linear-gradient(100deg,var(--dr) 0px 54px,#fff9df 54px 108px)}
+.thumb .sqrt{position:absolute;right:47px;top:49px;width:153px;transform:rotate(12deg)}
+</style>
+<body>
+<section class="thumb paper" id="cover">
+ <div class="label">パン屋の帳簿で学ぶ簿記</div>
+ <div class="coverPic"></div>
+ <h1>借りたのに、<br>なぜ<span class="mark"><b>貸方</b></span><span class="big">？</span></h1>
+ <div class="line"><span class="green">借方</span>・<span class="blue">貸方</span>のしくみと歴史</div>
+</section>
+<script src="art.js"></script>
+<script>document.querySelector('.coverPic').innerHTML=pic('sky')+pic('town');</script>
+</body></html>

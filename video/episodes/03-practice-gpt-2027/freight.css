@@ -1,0 +1,60 @@
+.shipTerms,.shipModes,.shipAsk,.shipTake{position:absolute;left:110px;right:110px;display:flex;align-items:center;justify-content:center;gap:42px;font:750 47px/1.3 var(--display)}
+.shipTerms{top:255px;height:118px;border-block:3px solid var(--ink);background:#fffefa}
+.shipTerms .pic{width:97px;margin-right:-22px}
+.shipTerms i{display:block;height:49px;width:2px;background:var(--rule)}
+.shipChange{position:absolute;left:134px;right:134px;top:418px;height:184px;display:grid;grid-template-columns:1fr 162px 1fr;align-items:center}
+.shipChange>div{display:flex;align-items:center;gap:43px;justify-content:center}
+.shipChange .pic{width:214px}
+.shipChange>span{text-align:center;font-size:100px;color:var(--dr)}
+.shipChange b{display:block;font:900 65px/1.4 var(--display)}
+.shipChange small{display:block;font:700 37px/1.5 var(--body);margin-top:5px;color:var(--muted)}
+.shipAsk{top:655px;font-size:55px}
+.shipModes{top:776px;gap:65px;color:var(--dr);font-size:46px}
+.shipModes span{padding-left:65px;border-left:3px solid var(--rule)}
+.shipPath{position:absolute;left:128px;right:128px;top:232px;height:206px;display:grid;grid-template-columns:264px 1fr 264px 1fr 264px;align-items:center;justify-items:stretch;gap:13px}
+.shipActor{display:flex;flex-direction:column;align-items:center;gap:9px;font:800 38px/1.25 var(--display)}
+.shipActor .pic{height:143px;width:222px}
+.shipActor .pic svg{width:100%;height:100%}
+.shipWire{color:var(--dr);text-align:center;align-self:center;font:800 45px/1.25 var(--display);height:147px;position:relative}
+.shipWire b{white-space:nowrap}
+.shipAside{color:var(--muted);text-align:center;font:700 37px/1.4 var(--display);border-block:2px dashed var(--rule);margin:0 12px;padding:15px 0}
+.shipLine{position:absolute;left:8px;right:8px;top:112px;height:7px;background:currentColor}
+.shipLine i{position:absolute;width:30px;height:30px;right:3px;top:-11.5px;border:solid currentColor;border-width:7px 7px 0 0;transform:rotate(45deg)}
+.shipMoving{position:absolute;width:92px;top:50%;left:calc(12% + var(--roll,0) * 63%);transform:translate(-50%,-50%)}
+.towardLeft .shipMoving{left:calc(88% - var(--roll,0) * 63%)}
+.towardLeft .shipLine i{left:3px;right:auto;transform:rotate(225deg)}
+.refund{grid-template-columns:264px 1fr 264px}
+.refund .shipLine{left:80px;right:80px}
+.shipLedger,.shipFactory,.shipMatrix{position:absolute;top:470px;left:118px;right:118px;background:#fffefa;border:3px solid var(--ink)}
+.shipRow{display:grid;grid-template-columns:390px 1fr 1fr;align-items:stretch;text-align:center;font:800 42px/1.35 var(--display)}
+.shipRow+.shipRow{border-top:2px solid var(--rule)}
+.shipRow>div{min-height:86px;display:flex;flex-direction:column;justify-content:center}
+.shipRow>div+div{border-left:2px solid var(--rule)}
+.shipRow>div:nth-child(2){color:var(--dr)}
+.shipRow>div:nth-child(3){color:var(--cr)}
+.shipRow>div:first-child{font-size:38px}
+.shipRow.shipHead>div{background:var(--ink);color:white;font-size:39px;min-height:72px}
+.shipRow.shipHead>div:nth-child(2){background:var(--dr)}
+.shipRow.shipHead>div:nth-child(3){background:var(--cr)}
+.shipRow.shipHead>div:first-child{font-size:35px}
+.shipPair{display:flex;justify-content:space-between;align-items:center;height:84px;padding:0 45px;white-space:nowrap;font-size:46px;font-variant-numeric:tabular-nums}
+.shipPair+.shipPair{border-top:2px dashed #b9c6bd}
+.shipTriple .shipPair{height:76px;font-size:44px}
+.shipRow.shipTriple>div:nth-child(2){justify-content:flex-start}
+.shipBottom{position:absolute;top:758px;height:94px;left:110px;right:110px;text-align:center;font:800 49px/1.4 var(--display)}
+.shipBottom.low{top:788px;height:90px;font-size:46px}
+.shipPhrase{position:absolute;width:100%;inset:0;display:flex;justify-content:center;align-items:center;gap:20px}
+.shipFactory{top:755px;background:#fff2cf;border-color:#af7332}
+.shipToday{background:#fff2cf}
+.shipMatrix{top:276px}
+.shipGrid{display:grid;grid-template-columns:356px 437px 1fr 360px;align-items:stretch;text-align:center;font:800 46px/1.35 var(--display)}
+.shipGrid+.shipGrid{border-top:2px solid var(--rule)}
+.shipGrid>div{display:flex;align-items:center;justify-content:center;gap:16px;min-height:130px}
+.shipGrid>div+div{border-left:2px solid var(--rule)}
+.shipGrid:not(.categories)>div:last-child{font:900 52px var(--display);color:var(--dr)}
+.shipGrid.categories>div{background:var(--ink);color:white;min-height:85px;font-size:40px}
+.shipWho{display:flex;align-items:center;gap:24px}
+.shipWho .pic{width:109px}
+.shipTake{top:790px;font-size:52px}
+
+.refund .shipMoving{left:calc(8% + var(--roll,0) * 80%)}

@@ -1,0 +1,267 @@
+:root{
+  --ink:#183638; --muted:#52645e; --paper:#fffaf0; --rule:#a2b7a8;
+  --dr:#15574f; --dr-strong:#13816c; --dr-bg:#def0e9;
+  --cr:#254773; --cr-strong:#315ca6; --cr-bg:#e5edfb; --verm:#bd4729;
+  --gold:#f6b841; --marker:#ffdf87;
+  --display:"Noto Sans JP","Yu Gothic",sans-serif;
+  --serif:"Noto Serif JP","Yu Mincho",serif;
+  --body:"BIZ UDPGothic","BIZ UDゴシック","Yu Gothic UI",sans-serif;
+}
+*{box-sizing:border-box}
+body,html{width:1920px;height:1080px;margin:0;overflow:hidden}
+body{color:var(--ink);font:700 42px/1.4 var(--body);font-feature-settings:"palt";background:var(--paper)}
+.paper{background-color:var(--paper);
+ background-image:linear-gradient(#63857713 1.5px,transparent 1.5px),linear-gradient(90deg,#63857713 1.5px,transparent 1.5px);
+ background-size:48px 48px;background-position:-1px -1px}
+.green{color:var(--dr)}
+.blue{color:var(--cr-strong)}
+.red{color:var(--verm)}
+.mark{background:linear-gradient(to bottom,transparent 69%,var(--marker) 69%,var(--marker) 95%,transparent 95%)}
+.pic{display:block;line-height:0}
+.pic svg{width:100%;height:auto;overflow:visible}
+.coverPic{position:absolute;width:850px;right:45px;bottom:67px;aspect-ratio:700/620}
+.coverPic>.pic{position:absolute;inset:0}
+.scene{position:absolute;width:1920px;height:1080px;inset:0;overflow:hidden}
+.scene:before{content:"";position:absolute;left:49px;top:0;height:100%;width:6px;border-inline:2px solid #ca664747}
+header{position:absolute;left:108px;right:109px;top:40px;border-bottom:3px solid var(--ink);padding:0 0 15px;display:flex;align-items:center;font-size:32px;line-height:1.2;letter-spacing:.055em}
+header .pic{width:68px;margin-right:21px}
+header .section{margin-left:auto}
+header .number{font:italic 700 34px Georgia;margin-right:18px;color:var(--verm)}
+header .pages{margin-left:32px;padding-left:32px;border-left:2px solid var(--rule);font:700 31px Georgia;letter-spacing:.055em}
+header i{font-style:normal;color:var(--muted)}
+footer{position:absolute;bottom:0;left:0;right:0;height:179px;background:#153436;display:grid;place-items:center;border-top:7px solid #f4bd54;z-index:5}
+.subtitle{color:#fffef4;text-align:center;font-size:47px;letter-spacing:.025em;line-height:1.44;white-space:nowrap;max-width:1830px}
+body[data-scene="end"] footer{display:none}
+h1,h2,h3,p,figure{padding:0;margin:0}
+h2{position:absolute;left:108px;top:144px;right:108px;text-align:center;font:900 68px/1.32 var(--display);letter-spacing:.008em}
+h2 small{font:700 36px var(--body);display:inline-block;margin-left:30px;padding-left:30px;border-left:2px solid var(--rule);vertical-align:middle}
+.note{position:absolute;left:84px;right:84px;top:749px;height:117px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:50px;gap:17px}
+.n{font-family:"Bahnschrift","Arial",sans-serif;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.005em}
+small.unit{font:700 .62em var(--body);margin-left:.06em}
+.hero{position:absolute;left:119px;top:198px;width:940px}
+.hero .price{font-size:55px;letter-spacing:.01em}
+.hero .price .n{font-size:91px}
+.hero h1{font:900 132px/1.3 var(--display);letter-spacing:-.045em;margin-top:10px}
+.hero h1 b{font-size:162px;color:var(--cr-strong);letter-spacing:-.04em;font-weight:900}
+.hero .under{display:inline-block;font:700 45px/1.6 var(--body);padding-top:10px;border-top:3px solid var(--ink);margin-top:46px;letter-spacing:.05em}
+.scene[data-id="intro"] .coverPic{bottom:216px;width:835px}
+.introBill{position:absolute;right:96px;top:236px;width:182px;rotate:12deg}
+
+/* 見開き・相手別の勘定 */
+.book{position:absolute;top:286px;left:192px;right:192px;height:444px;display:flex;
+ background:var(--ink);padding:10px 12px 18px;border-radius:24px 24px 14px 14px;box-shadow:0 10px 0 #103233}
+.leaf{flex:1;background:repeating-linear-gradient(transparent 0 75px,#8ba69a65 75px 77px),#fffdf6;
+ text-align:center;position:relative;border-radius:12px 30px 7px 9px;border-bottom:6px double #a69c77}
+.leaf.r{border-radius:30px 12px 9px 7px;border-left:5px solid #c8c2af}
+.side{padding:15px 0 13px;height:153px;font:900 77px/1.1 var(--display);position:relative}
+.side small{display:block;font:700 32px var(--body);letter-spacing:.13em;margin-bottom:6px}
+.side strong{position:absolute;font:700 43px/1.35 var(--body);top:55px;border:3px solid currentColor;width:65px;border-radius:100%}
+.l .side strong{left:62px}.r .side strong{right:62px}
+.l .side,.debit{background:var(--dr-bg);color:var(--dr)}
+.r .side,.credit{background:var(--cr-bg);color:var(--cr)}
+.l .side{border-radius:12px 29px 0 0}.r .side{border-radius:29px 12px 0 0}
+.personLine{margin:32px auto 24px;font-size:43px;letter-spacing:.03em}
+.role{font-size:46px}.role b{font-size:57px}.l .role b{color:var(--dr)}.r .role b{color:var(--cr)}
+.flow{position:absolute;left:0;right:0;top:126px;display:flex;align-items:center;justify-content:center;gap:28px;font-size:56px}
+.flow>.pic{width:221px}.route{display:flex;position:relative;width:536px;align-items:center;flex-direction:column;padding-bottom:14px}
+.route i{font:normal 72px/1.15 var(--body);color:#9d4819}
+.arrow{height:29px;background:#d36b29;width:100%;clip-path:polygon(0 32%,92% 32%,92% 0,100% 50%,92% 100%,92% 68%,0 68%)}
+.travel{position:absolute;width:103px;top:57px;left:0}
+.pair{position:absolute;top:326px;left:142px;right:142px;display:grid;grid-template-columns:1fr 1fr;gap:86px}
+.ledger{text-align:center;background:#fffef8;border:3px solid var(--ink);box-shadow:8px 8px 0 #d6d4b9}
+.ledger h3{display:flex;align-items:center;justify-content:center;gap:30px;padding:11px;font-size:50px}
+.ledger h3 .pic{width:118px}.ledger p{font-size:38px;padding:0 0 19px}
+.mini{display:grid;grid-template-columns:1fr 1fr;border-block:3px solid var(--ink)}
+.mini>div{height:79px;display:grid;place-content:center;grid-auto-flow:column;align-items:center;gap:28px}
+.mini>div:nth-child(even){border-left:3px solid var(--ink)}
+.mini>div:nth-child(n+3){border-top:2px solid var(--rule);height:111px;font-size:66px}
+.mini small{font-size:32px}
+.effect{height:104px;display:flex;align-items:center;justify-content:center;gap:25px;font-size:40px}
+.effect b{color:var(--verm);border:3px solid currentColor;padding:0 13px;letter-spacing:.06em}
+.historic,.sideNames,.volumes,.moneyStory,.totalCash{position:absolute;left:182px;right:182px;display:flex;justify-content:center;align-items:center}
+.historic{top:318px;gap:188px;font-size:52px}
+.historic>div{text-align:center}.historic .pic{width:270px;margin-bottom:17px}
+.sideNames{top:664px;left:318px;right:318px;border-block:3px solid var(--ink)}
+.sideNames span{flex:1;text-align:center;font-size:55px;line-height:2}
+.sideNames span+span{border-left:3px solid var(--ink)}
+.volumes{top:309px;left:136px;right:136px;gap:60px}
+.volume{flex:1;position:relative;padding-left:301px;height:393px}
+.volume .pic{position:absolute;width:255px;top:40px;left:10px}
+.volume .year{font:700 76px/1.2 Georgia;color:#96452f}
+.volume .year small{font:700 35px var(--body);margin-left:8px}
+.volume p{font:700 34px var(--body);margin-top:18px}
+.volume h3{font:900 56px/1.9 var(--serif);margin-left:-22px}
+.vnote{font:700 38px/1.42 var(--body);margin-top:10px}
+.timeline{position:absolute;top:725px;left:212px;right:212px;height:6px;background:var(--ink);display:flex;justify-content:space-around;text-align:center}
+.timeline b:before{content:'';display:block;width:23px;height:23px;background:var(--gold);border:5px solid var(--ink);border-radius:50%;margin:-13px auto 20px}
+/* 調達、運用、購入による内訳の変化 */
+.moneyStory{top:278px;gap:70px}
+.capital{text-align:center;font-size:42px;color:var(--cr);border-bottom:6px solid #83b9e1;width:568px}
+.capital:last-child{border-color:#406ab7}
+.capital b{display:block;font-size:89px}
+.plus{font-size:76px}
+.totalCash{top:488px;gap:24px;color:var(--dr);font-size:62px}
+.totalCash .n{font-size:109px}
+.totalCash .pic{width:420px}
+.balance{position:absolute;top:263px;left:147px;right:147px;display:flex;border-block:4px solid var(--ink);background:#fffef9}
+.column{flex:1}
+.column+.column{border-left:4px solid var(--ink)}
+.column>.credit,.column>.debit,.sum{height:81px;display:flex;align-items:center;padding:0 40px;justify-content:space-between;font-size:47px}
+.column>div>span:not(.n){font-size:36px}
+.bar{height:26px;display:flex;margin:19px 40px 10px;gap:0}
+.bar i{box-shadow:inset -2px 0 #fffef9}
+.land{--c:#76a74c}.building{--c:#d67c22}.equipment{--c:#ac5c89}.cash{--c:#13816c}.loan{--c:#406ab7}.owner{--c:#83b9e1}
+.bar i,.account i{background:var(--c)}
+.bar .cash{flex:1}.bar .owner{width:60%}.bar .loan{width:40%}
+.rows{height:253px;margin:0 40px;display:flex;flex-direction:column;justify-content:center;position:relative}
+.account{height:60px;display:flex;align-items:center;font-size:40px;gap:18px}
+.account + .account{border-top:2px dotted #a3b3a7}
+.account small:not(.unit){font-size:31px;color:var(--muted)}
+.account i{width:22px;height:22px}
+.account .n{font-size:47px;margin-left:auto}
+.sources .account{height:103px}
+.cashpic{position:absolute;width:155px;top:20px;left:270px}
+.scene[data-id="before"] .assets{justify-content:flex-end;padding-bottom:7px}
+.sum{border-top:3px solid var(--ink);height:87px;color:var(--dr);font-size:39px;background:#f2f7f3}
+.column+.column .sum{color:var(--cr);background:#f2f6fb}
+.sum .n{font-size:59px}
+/* 仕訳 */
+.entry{position:absolute;inset:0}
+.entry h2{top:146px;display:flex;gap:43px;align-items:center;justify-content:center;font-size:70px;height:155px}
+.entry h2 .pic{width:144px}
+.scene[data-id="borrow"] h2 .pic{width:196px}
+.tform,.result{display:grid;grid-template-columns:1fr 1fr;position:absolute;left:164px;right:164px;top:355px;background:#fffef9;border-block:4px solid var(--ink)}
+.entrySide+.entrySide,.result>div+div{border-left:4px solid var(--ink)}
+.tform .debit,.tform .credit,.result .debit,.result .credit{text-align:center;line-height:1.85;font-size:52px;border-bottom:3px solid var(--ink)}
+.entryData{position:relative;height:149px;margin:0 49px;display:flex;justify-content:space-between;align-items:center;font-size:70px}
+.itemSlot{position:relative;height:100%;flex:1}
+.itemSlot b{position:absolute;height:100%;display:flex;align-items:center;font:900 66px var(--display)}
+.entryData .n{font-size:87px}
+.reason{border-top:2px dashed var(--rule);font-size:44px;height:99px;padding-top:15px;text-align:center}
+.entrySide:first-child .reason{color:var(--dr)}.entrySide:last-child .reason{color:var(--cr)}
+.contrast{position:absolute;inset:0;padding:325px 250px 0}
+.defrow{display:flex;align-items:center;justify-content:space-between;border-block:3px solid var(--ink);height:181px;font-size:55px;background:#fffef9;margin-bottom:40px;padding:0 56px}
+.defrow b{width:346px;font:900 58px var(--display)}
+.defrow strong{padding:12px 21px;background:var(--marker)}
+.problem{position:absolute;top:148px;left:100px;right:100px;text-align:center;font:900 82px/1.3 var(--display)}
+.q{font:italic 700 102px Georgia;color:var(--verm);margin-right:38px}
+.quizsum,.interest{position:absolute;top:316px;left:0;right:0;text-align:center;font-size:51px}
+.interest{font-size:35px;top:406px;color:var(--muted)}
+.choices{position:absolute;left:249px;right:249px;top:507px;display:grid;grid-template-columns:1fr 1fr;gap:49px}
+.choices>div{height:196px;display:flex;align-items:center;justify-content:center;gap:39px;font:900 87px/1 var(--display);border-block:5px solid}
+.choices small{font:700 46px/1.53 var(--body);border:4px solid;border-radius:50%;width:79px;text-align:center}
+.timer{position:absolute;top:796px;left:473px;right:591px;height:17px;background:#cdcdba}
+.timerBar{background:var(--verm);height:100%;transform-origin:left}
+.count{position:absolute;left:100%;top:-40px;margin-left:34px;font:700 73px/1.3 Georgia}
+.tworows{position:absolute;left:154px;right:154px;top:284px;display:grid;grid-template-columns:291px 1fr 1fr;grid-template-rows:92px 177px 177px;border-block:3px solid var(--ink);background:#fffefa}
+.tworows>div{display:flex;align-items:center;justify-content:center;gap:50px;font-size:51px;position:relative}
+.tworows>div:not(:nth-child(3n+1)){border-left:3px solid var(--ink)}
+.tworows>div:nth-child(n+4){border-top:3px solid var(--ink)}
+.tworows .n{font-size:61px}.tworows .action{background:#f6ebd1}
+.tworows .green,.tworows .blue{padding-bottom:45px}
+.tworows small:not(.unit){position:absolute;bottom:16px;font-size:34px}
+.saleArt{position:absolute;display:flex;align-items:center;gap:72px;justify-content:center;inset:317px 128px 351px;background:var(--paper)}
+.saleArt .pic{width:233px}.saleArt .pic:last-child{width:169px}
+.saleArt b{font:900 109px var(--display)}.saleArt small{font-size:53px}
+.profitLine{position:absolute;left:0;right:0;top:305px;font-size:63px;display:flex;justify-content:center;gap:29px}
+.profitLine strong{color:var(--cr)}
+.result{top:452px;text-align:center;height:283px}
+.result .debit,.result .credit{font-size:45px}
+.result p{font-size:49px;margin:15px 0 7px}
+.result b{font-size:38px;margin-left:20px}
+.result small{font-size:39px;color:var(--muted)}
+.guide{position:absolute;left:201px;right:201px;top:264px;border-block:4px solid var(--ink);background:#fffef9}
+.tr{display:grid;grid-template-columns:1.5fr 1fr 1fr;height:81px}
+.tr:first-child{background:#efe8d5}
+.tr>div{display:flex;align-items:center;justify-content:center;font-size:44px}
+.tr>div+div{border-left:3px solid var(--ink)}
+.tr+.tr{border-top:2px solid var(--rule)}
+.tr:nth-child(2),.tr:nth-child(5){border-top:3px solid var(--ink)}
+.tr:not(:first-child)>div:first-child{justify-content:space-between;padding:0 42px}
+.tr small{font-size:35px;color:var(--muted)}
+.tr .main span{background:linear-gradient(to bottom,transparent 62%,#ffe191 62%,#ffe191 95%,transparent 95%)}
+.tr .minus{font-size:39px;color:var(--muted)}
+.scene[data-id="end"] .coverPic{width:820px;right:57px;bottom:187px}
+.goodbye{position:absolute;top:202px;left:138px}
+.goodbye .pic{width:154px;display:inline-block;vertical-align:middle}
+.goodbye p{display:inline-block;margin-left:37px;font-size:52px;vertical-align:middle;letter-spacing:.08em}
+.goodbye h1{font:900 82px/1.58 var(--display);margin-top:70px;padding-top:43px;letter-spacing:-.035em;border-top:5px double var(--ink)}
+.stripes{position:absolute;left:0;right:0;height:55px;background:repeating-linear-gradient(105deg,var(--dr) 0 66px,#fff6dc 66px 132px);bottom:0;border-block:4px solid var(--ink)}
+.creditline{position:absolute;right:83px;bottom:112px;font-size:31px}
+
+.volume .age{position:absolute;top:357px;left:0;width:274px;text-align:center;font:700 30px var(--body);color:var(--muted)}
+.volume .year{font-size:70px}
+.volume .pic{top:23px}
+.scene[data-id="end"] .coverPic{right:41px;width:763px;bottom:208px}
+.goodbye h1{font-size:79px}
+.introBill{right:744px;top:198px;width:158px}
+.inkCircle{position:absolute;pointer-events:none;overflow:visible;fill:none;stroke:#ca4829;stroke-width:5;stroke-linecap:round;z-index:4}
+.sum{position:relative}
+.sum .inkCircle{width:307px;right:8px;top:-10px;height:103px}
+.itemSlot .inkCircle{width:265px;left:-28px;top:13px;height:120px}
+.entrySide .entryData .n{position:relative}
+.entryData .n .inkCircle{width:322px;right:-28px;top:-1px;height:114px}
+.ledger{position:relative}
+.scene[data-id="sale"] .saleArt .pic:last-child{transform-origin:center}
+.scene[data-id="profit"] .result{background:transparent;border:0}
+.scene[data-id="profit"] .result>div{background:#fffef9;border-block:4px solid var(--ink)}
+.scene[data-id="profit"] .result>div+div{border-left:3px solid var(--ink)}
+
+/* ブラウス姿の四国めたん。元の透過 PNG を等比で表示し、図には重ねない。 */
+.teacher{position:absolute;right:75px;bottom:178px;width:636px;line-height:0}
+.teacher:before{content:'';position:absolute;bottom:22px;right:0;width:97%;aspect-ratio:1;background:#fbd781;border-radius:100%}
+.teacher img{width:100%;height:auto;position:relative}
+.scene[data-id="intro"] .teacher{width:730px;right:116px}
+.scene[data-id="intro"] .introBill{right:813px}
+.scene[data-id="legacy"] .teacher{width:587px;right:45px}
+.scene[data-id="quiz"] .teacher{width:555px;right:54px}
+.scene[data-id="quiz"] .problem,.scene[data-id="quiz"] .quizsum,.scene[data-id="quiz"] .interest{left:106px;right:592px}
+.scene[data-id="quiz"] .problem{font-size:72px}
+.scene[data-id="quiz"] .quizsum{font-size:47px}
+.scene[data-id="quiz"] .choices{left:145px;right:631px;gap:40px}
+.scene[data-id="quiz"] .timer{left:216px;right:844px}
+.scene[data-id="end"] .teacher{bottom:53px;width:700px;right:63px}
+.scene[data-id="end"] .creditline{right:auto;left:137px;bottom:138px}
+.subjects,.cashSale{position:absolute;left:113px;right:113px;top:263px;display:flex;justify-content:center;align-items:center;font:800 54px var(--display);gap:32px}
+.subjects i{font:700 48px var(--body);color:#a65827;margin-right:21px}
+.cashSale{top:170px;font-size:68px;gap:64px}
+.cashSale .pic{width:180px}
+.cashSale .pic:last-child{width:130px}
+.unchanged{display:grid;grid-template-columns:1fr 1fr;position:absolute;top:391px;left:242px;right:242px;background:#fffdf8;border-block:4px solid var(--ink)}
+.unchanged>div{position:relative;display:flex;align-items:center;justify-content:center;height:138px;gap:28px;font-size:47px}
+.unchanged>div:nth-child(2n){border-left:4px solid var(--ink)}
+.unchanged>div>span{border:3px solid;border-radius:50%;width:75px;text-align:center;line-height:1.48}
+.unchanged>div>b{font:900 69px var(--display)}
+.unchanged>div>i{position:absolute;background:#c2502d;height:7px;width:175px;bottom:13px;left:calc(50% - 36px);rotate:-1deg}
+.unchanged>.record{height:164px;border-top:3px solid var(--ink);font:800 60px var(--display)}
+.record p{position:absolute}
+.lesson{position:absolute;left:121px;top:187px;width:1130px;text-align:center}
+.lesson h2{position:static;margin-bottom:62px;font-size:75px;line-height:1.5}
+.lesson em{font-style:normal;color:var(--verm);background:linear-gradient(transparent 72%,#ffda7b 72%)}
+.meaning{height:123px;display:grid;grid-template-columns:285px 445px 1fr;align-items:center;background:#fffef9;border-top:3px solid var(--ink);font-size:45px}
+.meaning+.meaning{border-bottom:3px solid var(--ink)}
+.meaning b{height:100%;background:#f5e9c7;display:grid;place-items:center;font-size:39px}
+.meaning+.meaning b{background:#d7eae0}
+.meaning strong{font:900 54px var(--display)}
+.meaning span{color:#465c59;border-left:2px solid var(--rule)}
+.extra,.translate{position:absolute;top:490px;left:0;right:0}
+.extra{font-size:42px}
+.extra p{font:900 54px var(--display);margin-top:12px}
+.translate{display:flex;justify-content:center;gap:26px}
+.translate>div{width:552px;padding:15px 0;font:900 64px var(--display);border-bottom:5px solid}
+
+
+/* 冒頭の仕訳。誰の帳簿かが科目より先に分かるようにする。 */
+.scene[data-id="intro"] .teacher{width:570px;right:36px}
+.openingEntry{position:absolute;left:113px;top:177px;width:1150px}
+.openingEntry h2{position:static;display:flex;justify-content:center;align-items:center;gap:30px;font-size:70px}
+.openingEntry .pic{width:187px}
+.openRows{display:grid;grid-template-columns:1fr 1fr;background:#fffef9;border-block:4px solid var(--ink);margin-top:40px}
+.openRows>div{height:130px;position:relative;display:flex;align-items:center;justify-content:center;gap:30px;font:900 64px var(--display)}
+.openRows>div:nth-child(even){border-left:4px solid var(--ink)}
+.openRows small:not(.unit){font-size:42px}
+.openRows .openAmount{height:151px;border-top:3px solid var(--ink);font-size:57px;gap:47px}
+.openAmount b{font-weight:900}.openAmount .n{font-size:69px}
+.openRows .inkCircle{width:337px;height:117px;left:114px;top:7px}
+.openingEntry p{text-align:center;margin-top:63px;font:900 58px var(--display)}
+.openingEntry p span{background:linear-gradient(transparent 72%,#ffda7b 72%)}
