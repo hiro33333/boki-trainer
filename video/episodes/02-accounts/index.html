@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>勘定科目は丸暗記しない</title>
+<link rel="stylesheet" href="../../lib/base.css">
+<!-- 時刻の指定（data-at など）は台本のセリフ名 "k" と、読ませる文（y）にある語で書く。 -->
+<style>
+/* 5つの分類の色。借方で増える資産・費用は緑系、貸方で増える負債・純資産・収益は青系 */
+.k-as { --c: #13816c; --bg: #def0e9; }
+.k-ex { --c: #5f8a26; --bg: #edf4e1; }
+.k-li { --c: #406ab7; --bg: #e5edfb; }
+.k-eq { --c: #2b86b5; --bg: #e1f0f8; }
+.k-re { --c: #6a55b0; --bg: #ece8f7; }
+.kt { display: inline-block; padding: 3px 18px 5px; border-radius: 999px; background: var(--c); color: #fff;
+  font-size: 28px; font-weight: 700; line-height: 1.25; white-space: nowrap; }
+
+/* 勘定科目のカード。em は名前の手がかりの部分で、--k で印をつける */
+.acc { display: inline-flex; align-items: center; padding: 8px 24px 10px; background: #fff; border: 2px solid #cfd8de;
+  border-radius: 14px; box-shadow: 0 4px 0 #cfd8de; font-size: 40px; font-weight: 700; color: var(--text); white-space: nowrap; line-height: 1.3; }
+.acc em { font-style: normal; border-radius: 8px; padding: 0 2px;
+  background: rgba(242, 179, 61, calc(var(--k, 0) * .55)); box-shadow: 0 0 0 calc(var(--k, 0) * 3px) rgba(224, 145, 42, var(--k, 0)); }
+.acc.big { font-size: 54px; padding: 10px 32px 12px; }
+.arrow { color: #e0912a; font-weight: 700; }
+
+/* タイトル */
+.title-grid { display: grid; grid-template-columns: 1fr 790px; gap: 40px; align-items: center; width: 100%; }
+.kicker { margin: 0 0 18px; font-size: 32px; color: var(--primary); font-weight: 700; letter-spacing: .1em; }
+h1 { margin: 0 0 36px; font-size: 104px; line-height: 1.25; letter-spacing: .02em; color: #183a5c; }
+.toc { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 14px; max-width: 840px; }
+.toc li { padding: 8px 24px; border-radius: 999px; background: #fff; border: 2px solid #d3dbe3; font-size: 28px; font-weight: 700; color: #3a4a5a; }
+.toc li span { color: var(--primary); margin-right: 10px; }
+.pile { position: relative; height: 610px; }
+.pile .acc { position: absolute; font-size: 38px; }
+.stamp-big { position: absolute; left: 200px; top: 230px; rotate: -8deg; border: 7px solid #c34530; color: #c34530;
+  background: rgba(255, 255, 255, .94); font-size: 76px; font-weight: 700; padding: 4px 36px 8px; border-radius: 18px; }
+
+/* 1 5つの分類 */
+.kgrid { display: grid; grid-template-columns: 2fr 3fr; gap: 36px; width: 100%; height: 700px; }
+.kcol { display: flex; flex-direction: column; gap: 16px; }
+.kside { text-align: center; padding: 8px 10px 10px; border-radius: 16px; font-weight: 700; font-size: 36px; }
+.kside small { font-size: 26px; font-weight: 400; margin-left: 12px; }
+.kside.dr { background: var(--dr-bg); color: var(--dr); } .kside.cr { background: var(--cr-bg); color: var(--cr); }
+.kc { flex: 1; display: flex; align-items: center; gap: 30px; padding: 0 34px; background: #fff; border: 2px solid #d9e0e4;
+  border-left: 14px solid var(--c); border-radius: 20px; }
+.kc .kn { flex: none; width: 170px; font-size: 56px; font-weight: 700; color: var(--c); }
+.kc .kd p { margin: 0; font-size: 38px; font-weight: 700; line-height: 1.35; }
+.kc .kd small { display: block; font-size: 28px; color: var(--muted); margin-top: 4px; }
+
+/* 2 中身でわかる科目 */
+.ob-head { font-size: 36px; font-weight: 700; padding: 8px 32px; border-radius: 999px; background: #183a5c; color: #fff; margin: 0 0 18px; }
+.things { display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px; width: 100%; }
+.thing { text-align: center; padding: 12px 10px 14px; }
+.thing svg, .thing img { width: 200px; height: 126px; display: block; margin: 0 auto 2px; }
+.thing b { font-size: 44px; }
+.verdict { margin: 16px 0 22px; display: flex; align-items: center; gap: 18px; font-size: 36px; font-weight: 700; }
+.verdict .kt { font-size: 34px; padding: 4px 26px 6px; }
+.others { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 26px; width: 100%; }
+.og { padding: 20px 22px 18px; text-align: center; }
+.og .accs { display: flex; gap: 16px; justify-content: center; }
+.acc.col { flex-direction: column; }
+.acc.col small { font-size: 24px; font-weight: 400; color: var(--muted); }
+.og .why2 { margin-top: 14px; font-size: 30px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 12px; }
+
+/* 3 名前の形 */
+.sh-grid { display: grid; grid-template-columns: 600px 1fr; gap: 50px; width: 100%; height: 700px; align-items: center; }
+.rules { padding: 24px 34px; }
+.rules h3 { margin: 0 0 8px; font-size: 34px; color: #183a5c; }
+.rrow { display: flex; align-items: center; gap: 22px; padding: 14px 0 16px; border-top: 2px dashed #e1e6e9; font-size: 42px; font-weight: 700; }
+.rrow .pat { width: 230px; }
+.rrow .pat b { color: var(--mark); }
+.rrow .kt { font-size: 32px; padding: 4px 24px 6px; }
+.ex-stage { position: relative; height: 700px; }
+.panel { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; }
+.branch { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; width: 100%; }
+.branch > div { text-align: center; padding: 22px 16px 26px; }
+.branch h4 { margin: 0 0 16px; font-size: 34px; }
+.branch .acc { font-size: 42px; }
+.branch .kt { margin-top: 16px; }
+.sell { display: flex; align-items: center; gap: 22px; font-size: 38px; font-weight: 700; }
+.sell svg { width: 170px; height: 112px; }
+.pair { display: grid; grid-template-columns: 1fr 120px 1fr; align-items: center; width: 100%; text-align: center; }
+.pair .vs { font-size: 34px; color: var(--muted); font-weight: 700; }
+.pair .kt { margin-top: 18px; }
+.duo { display: grid; grid-template-columns: 1fr 190px 1fr; align-items: center; width: 100%; }
+.party2 { text-align: center; padding: 18px 16px 24px; }
+.party2 svg, .party2 img { width: 190px; height: 124px; display: block; margin: 0 auto; }
+.party2 h4 { margin: 2px 0 14px; font-size: 34px; }
+.party2 .acc { font-size: 42px; }
+.party2 .kt { margin-top: 14px; }
+.flow-arrow { text-align: center; color: #924b08; font-weight: 700; font-size: 34px; line-height: 1.2; }
+.flow-arrow svg { display: block; width: 100%; height: 30px; color: #e0912a; margin-top: 6px; }
+
+/* 手形の例外 */
+.reigai { position: absolute; left: 50%; top: -6px; translate: -50% 0; rotate: -4deg; z-index: 3; border: 6px solid #c34530; color: #c34530;
+  background: #fff; font-size: 48px; font-weight: 700; padding: 0 30px 4px; border-radius: 14px; }
+.ex-wrap { position: relative; width: 100%; padding-top: 60px; }
+.ex-grid { display: grid; grid-template-columns: 1fr 500px 1fr; gap: 34px; align-items: center; width: 100%; }
+.tcard { text-align: center; padding: 26px 22px 28px; }
+.tcard h4 { margin: 0 0 14px; font-size: 30px; color: var(--muted); }
+.tcard .meaning { margin: 18px 0 12px; font-size: 34px; font-weight: 700; }
+.paper { background: #fffdf3; border: 3px solid #c9b27a; border-radius: 10px; padding: 16px 30px 20px; box-shadow: 8px 8px 0 #e7dcc0; font-size: 30px; }
+.paper .pt { text-align: center; font-size: 38px; font-weight: 700; letter-spacing: .3em; color: #5d4316; border-bottom: 2px solid #d9c48f; padding-bottom: 6px; margin-bottom: 10px; }
+.paper p { margin: 6px 0; display: flex; justify-content: space-between; }
+.paper p span { color: #7a6a48; }
+.paper .promise { justify-content: center; margin-top: 12px; font-weight: 700; color: #5d4316; }
+.tips { display: grid; grid-template-columns: 1fr 1fr; gap: 30px; width: 100%; margin-top: 34px; }
+.tip { padding: 16px 30px 18px; font-size: 32px; font-weight: 700; display: flex; align-items: center; gap: 18px; justify-content: center; }
+.tip small { font-size: 26px; font-weight: 400; color: var(--muted); }
+
+/* 4 立場で入れ替わる科目 */
+.parties { display: grid; grid-template-columns: 360px 1fr 360px; align-items: center; width: 100%; }
+.party { text-align: center; }
+.party svg, .party img { width: 220px; height: 144px; display: block; margin: 0 auto; }
+.party b { display: block; font-size: 40px; line-height: 1.25; }
+.role { display: inline-block; margin-top: 8px; padding: 3px 24px 5px; border-radius: 999px; font-size: 30px; font-weight: 700; color: #fff; background: #5d6b79; }
+.mid { position: relative; height: 210px; }
+.mid .kake { position: absolute; left: 50%; top: 0; translate: -50% 0; font-size: 34px; font-weight: 700; padding: 4px 28px 6px;
+  border-radius: 999px; background: #183a5c; color: #fff; white-space: nowrap; }
+.mid .goods, .mid .pay { position: absolute; left: 30px; right: 30px; text-align: center; font-size: 32px; font-weight: 700; }
+.mid .goods { top: 62px; color: #924b08; } .mid .pay { top: 134px; color: var(--muted); }
+.mid .goods svg.jar { width: 40px; height: 46px; vertical-align: -10px; margin-right: 8px; }
+.mid svg.ar { display: block; width: 100%; height: 26px; margin-top: 2px; }
+.books2 { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; width: 100%; margin-top: 14px; }
+.bk { padding: 16px 26px 18px; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 22px; }
+.bk h4 { grid-column: 1 / -1; margin: 0; font-size: 28px; color: var(--muted); }
+.bk .what { font-size: 30px; font-weight: 700; display: flex; align-items: center; gap: 14px; }
+.loanrow { display: grid; grid-template-columns: 1fr 110px 1fr; align-items: center; width: 100%; margin-top: 18px; }
+.lr2 { padding: 12px 26px 14px; display: flex; align-items: center; justify-content: center; gap: 16px; font-size: 32px; font-weight: 700; }
+.lr2 .acc { font-size: 36px; }
+.loanrow .swap { text-align: center; font-size: 44px; color: #e0912a; font-weight: 700; }
+.banner { position: absolute; left: 50%; bottom: 0; translate: -50% 0; white-space: nowrap; padding: 14px 46px 16px; border-radius: 22px;
+  background: #183a5c; color: #fff; font-size: 44px; font-weight: 700; box-shadow: 0 10px 30px rgba(24, 58, 92, .3); }
+.banner .l { color: #ffd27a; }
+.side-wrap { position: relative; width: 100%; height: 720px; }
+
+/* 5 「前」と「未」 */
+.mm { display: grid; grid-template-columns: 200px 1fr 1fr; gap: 14px; width: 100%; }
+.mm .hd { text-align: center; font-size: 34px; font-weight: 700; padding: 6px 8px 8px; border-radius: 14px; background: #183a5c; color: #fff; }
+.mm .hd b { color: #ffd27a; font-size: 40px; }
+.mm .rh { display: flex; align-items: center; justify-content: center; font-size: 32px; font-weight: 700; background: #eef1f0; border-radius: 14px; color: #3a4a5a; }
+.cell { position: relative; padding: 12px 24px 14px; min-height: 178px; display: flex; flex-direction: column; justify-content: center; gap: 4px;
+  background: #fff; border: 2px solid #d9e0e4; border-radius: 18px; }
+.cell .acc { align-self: flex-start; font-size: 42px; }
+.cell .eg { font-size: 27px; color: var(--muted); }
+.cell .res { align-self: flex-start; display: flex; align-items: center; gap: 12px; font-size: 30px; font-weight: 700; padding: 2px 10px; margin-left: -10px;
+  border-radius: 12px; background: rgba(242, 179, 61, calc(var(--k, 0) * .35)); }
+.cell .more { position: absolute; right: 22px; top: 18px; font-size: 28px; }
+.cell .more .acc { font-size: 30px; padding: 4px 16px 6px; }
+.slot { position: relative; width: 100%; height: 196px; margin-top: 18px; }
+.slot > * { position: absolute; inset: 0; }
+.diff { display: grid; grid-template-columns: 300px 1fr; align-content: center; gap: 10px 26px; padding: 18px 40px; }
+.diff .lab { font-size: 32px; font-weight: 700; color: #183a5c; }
+.diff .lab small { display: block; font-size: 24px; font-weight: 400; color: var(--muted); }
+.diff .vals { display: flex; align-items: center; gap: 16px; font-size: 30px; }
+.diff .vals .acc { font-size: 34px; padding: 4px 18px 6px; }
+.big-rule { display: flex; align-items: center; justify-content: center; gap: 60px; font-size: 52px; font-weight: 700; color: #183a5c; }
+.big-rule span { display: flex; align-items: center; gap: 18px; }
+.big-rule .kt { font-size: 44px; padding: 4px 30px 8px; }
+.azukari { display: flex; align-items: center; justify-content: center; gap: 26px; font-size: 34px; font-weight: 700; padding: 0 30px; }
+.azukari .acc { font-size: 44px; }
+
+/* まとめ */
+.sum-title { font-size: 54px; margin: 0 0 14px; color: #183a5c; }
+.sum2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 40px; width: 100%; }
+.shd { text-align: center; padding: 6px; border-radius: 14px; font-size: 32px; font-weight: 700; }
+.shd.dr { background: var(--dr-bg); color: var(--dr); } .shd.cr { background: var(--cr-bg); color: var(--cr); }
+.sc { display: flex; align-items: center; gap: 22px; min-height: 214px; padding: 14px 28px; background: #fff; border: 2px solid #d9e0e4;
+  border-left: 14px solid var(--c); border-radius: 20px; }
+.sc .kn { flex: none; width: 116px; font-size: 48px; font-weight: 700; color: var(--c); }
+.sc .pats { flex: 1; display: flex; flex-wrap: wrap; gap: 12px; }
+.chip { padding: 4px 18px 6px; border-radius: 12px; background: var(--bg); color: var(--c); font-size: 34px; font-weight: 700; white-space: nowrap; }
+.chip.sub { background: #fff; box-shadow: inset 0 0 0 2px var(--c); font-size: 30px; }
+.sc .badge { flex: none; padding: 6px 18px 8px; border-radius: 14px; border: 3px solid var(--c); color: var(--c); font-size: 30px; font-weight: 700; background: #fff; }
+
+/* 終わり */
+.end-card { text-align: center; margin-bottom: 120px; }
+.end-sub { margin: 0 0 18px; font-size: 34px; color: var(--primary); font-weight: 700; letter-spacing: .06em; }
+.end-title { margin: 0; font-size: 76px; color: #183a5c; }
+.credit { position: absolute; right: 0; bottom: -110px; margin: 0; font-size: 26px; color: var(--muted); }
+body[data-scene="end"] .subtitle { visibility: hidden; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="chapter"></div>
+
+  <!-- 0 タイトル：科目が次々に現れ、名前の一部に印がつく -->
+  <section class="scene" data-id="title">
+    <div class="title-grid">
+      <div>
+        <p class="kicker" data-at="open">はじめての簿記 ｜ 図解レッスン</p>
+        <h1 data-at="open+0.2">勘定科目は<br>丸暗記しない</h1>
+        <ol class="toc">
+          <li data-at="plan@コツ" data-anim="left"><span>1</span>5つの分類</li>
+          <li data-at="plan@コツ+0.15" data-anim="left"><span>2</span>中身でわかる</li>
+          <li data-at="plan@コツ+0.3" data-anim="left"><span>3</span>名前の形</li>
+          <li data-at="plan@コツ+0.45" data-anim="left"><span>4</span>立場</li>
+          <li data-at="plan@コツ+0.6" data-anim="left"><span>5</span>前と未</li>
+        </ol>
+      </div>
+      <div class="pile">
+        <span class="acc" style="left:30px;top:10px;rotate:-4deg" data-at="open@現金" data-anim="pop">現金</span>
+        <span class="acc" style="left:290px;top:0;rotate:3deg" data-at="open@売上" data-anim="pop">売上</span>
+        <span class="acc" style="left:540px;top:30px;rotate:-2deg" data-at="many@範囲" data-anim="pop">借入金</span>
+        <span class="acc" style="left:0;top:130px;rotate:2deg" data-at="many@範囲+0.1" data-anim="pop"><em data-k="plan@ヒント">前払</em>金</span>
+        <span class="acc" style="left:250px;top:118px;rotate:-3deg" data-at="many@範囲+0.2" data-anim="pop">受取手形</span>
+        <span class="acc" style="left:580px;top:140px;rotate:4deg" data-at="many@範囲+0.3" data-anim="pop">備品</span>
+        <span class="acc" style="left:50px;top:252px;rotate:-2deg" data-at="many@範囲+0.4" data-anim="pop">通信<em data-k="plan@ヒント+0.2">費</em></span>
+        <span class="acc" style="left:300px;top:240px;rotate:3deg" data-at="many@範囲+0.5" data-anim="pop"><em data-k="plan@ヒント+0.4">未払</em>利息</span>
+        <span class="acc" style="left:580px;top:262px;rotate:-3deg" data-at="many@範囲+0.6" data-anim="pop">資本金</span>
+        <span class="acc" style="left:10px;top:372px;rotate:3deg" data-at="many@範囲+0.7" data-anim="pop"><em data-k="plan@ヒント+0.6">受取</em>利息</span>
+        <span class="acc" style="left:250px;top:376px;rotate:-2deg" data-at="many@範囲+0.8" data-anim="pop">固定資産売却<em data-k="plan@ヒント+0.8">益</em></span>
+        <span class="acc" style="left:40px;top:494px;rotate:-3deg" data-at="many@範囲+0.9" data-anim="pop">買掛金</span>
+        <span class="acc" style="left:280px;top:500px;rotate:2deg" data-at="many@範囲+1.0" data-anim="pop">所得税預り金</span>
+        <span class="acc" style="left:620px;top:478px;rotate:4deg" data-at="many@範囲+1.1" data-anim="pop">給料</span>
+        <div class="stamp-big" data-at="many@丸暗記" data-anim="pop" data-out="plan">丸暗記？</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1 5つの分類：左に資産・費用、右に負債・純資産・収益（増えたときに書く側で分ける） -->
+  <section class="scene" data-id="kinds">
+    <div class="kgrid">
+      <div class="kcol">
+        <div class="kside dr" data-at="why@左右" data-anim="pop">借方（左）で増える</div>
+        <div class="kc k-as" data-at="five@五つ"><span class="kn">資産</span>
+          <div class="kd" data-at="bs@資産"><p>お店の財産や<br>受け取る権利</p><small>例：現金・建物</small></div></div>
+        <div class="kc k-ex" data-at="five@五つ+0.6"><span class="kn">費用</span>
+          <div class="kd" data-at="pl@費用"><p>利益を減らすもの</p><small>例：給料・仕入</small></div></div>
+      </div>
+      <div class="kcol">
+        <div class="kside cr" data-at="why@左右" data-anim="pop">貸方（右）で増える</div>
+        <div class="kc k-li" data-at="five@五つ+0.15"><span class="kn">負債</span>
+          <div class="kd" data-at="bs@負債"><p>お金や物を渡す義務</p><small>例：借入金</small></div></div>
+        <div class="kc k-eq" data-at="five@五つ+0.3"><span class="kn">純資産</span>
+          <div class="kd" data-at="bs@純資産"><p>店主の元手</p><small>例：資本金</small></div></div>
+        <div class="kc k-re" data-at="five@五つ+0.45"><span class="kn">収益</span>
+          <div class="kd" data-at="pl@収益"><p>利益を増やすもの</p><small>例：売上</small></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 中身でわかる科目 -->
+  <section class="scene" data-id="obvious">
+    <div class="ob-head" data-at="intro" data-anim="pop">名前を聞けば、中身が浮かぶ</div>
+    <div class="things">
+      <div class="thing card" data-at="things@現金"><svg class="ic-cash"></svg><b>現金</b></div>
+      <div class="thing card" data-at="things@建物"><img src="../../../shop.svg" alt=""><b>建物</b></div>
+      <div class="thing card" data-at="things@土地"><svg class="ic-land"></svg><b>土地</b></div>
+      <div class="thing card" data-at="things@備品"><svg class="ic-oven"></svg><b>備品</b></div>
+    </div>
+    <div class="verdict" data-at="things@持っている">お店が持っている物 <span class="arrow">→</span> <span class="kt k-as" data-at="things@資産" data-anim="pop">資産</span></div>
+    <div class="others">
+      <div class="og card" data-at="others@給料">
+        <div class="accs"><span class="acc col">給料<small>働く人に払う</small></span>
+          <span class="acc col" data-at="others@水道">水道光熱費<small>水道・電気・ガス代</small></span></div>
+        <div class="why2" data-at="others@営業">営業にかかったお金 <span class="arrow">→</span> <span class="kt k-ex" data-at="others@費用" data-anim="pop">費用</span></div></div>
+      <div class="og card" data-at="others@売上">
+        <div class="accs"><span class="acc col">売上<small>パンを売った代金</small></span></div>
+        <div class="why2"><span class="kt k-re" data-at="others@収益" data-anim="pop">収益</span></div></div>
+      <div class="og card" data-at="others@資本金">
+        <div class="accs"><span class="acc col">資本金<small>店主が出したお金</small></span></div>
+        <div class="why2"><span class="kt k-eq" data-at="others@純資産" data-anim="pop">純資産</span></div></div>
+    </div>
+  </section>
+
+  <!-- 3 名前の形：左に見分け方がたまり、右に例が切り替わって出る -->
+  <section class="scene" data-id="shape">
+    <div class="sh-grid">
+      <div class="rules card" data-at="intro">
+        <h3>名前の形で見分ける</h3>
+        <div class="rrow" data-at="hi@費用"><span class="pat">〜<b>費</b></span><span class="arrow">→</span><span class="kt k-ex">費用</span></div>
+        <div class="rrow" data-at="eki@収益"><span class="pat">〜<b>益</b></span><span class="arrow">→</span><span class="kt k-re">収益</span></div>
+        <div class="rrow" data-at="eki@費用"><span class="pat">〜<b>損</b></span><span class="arrow">→</span><span class="kt k-ex">費用</span></div>
+        <div class="rrow" data-at="pair@収益"><span class="pat"><b>受取</b>〜</span><span class="arrow">→</span><span class="kt k-re">収益</span></div>
+        <div class="rrow" data-at="pair@費用"><span class="pat"><b>支払</b>〜</span><span class="arrow">→</span><span class="kt k-ex">費用</span></div>
+      </div>
+      <div class="ex-stage">
+        <div class="panel" data-out="eki">
+          <span class="acc big" data-at="hi@通信費" data-anim="right">通信<em data-k="hi@最後">費</em></span>
+          <span class="acc big" data-at="hi@消耗品費" data-anim="right">消耗品<em data-k="hi@最後+0.15">費</em></span>
+          <span class="acc big" data-at="hi@広告宣伝費" data-anim="right">広告宣伝<em data-k="hi@最後+0.3">費</em></span>
+        </div>
+        <div class="panel" data-at="eki" data-anim="fade" data-out="pair">
+          <div class="sell"><svg class="ic-oven"></svg>使わなくなった備品を売る</div>
+          <div class="branch">
+            <div class="card" data-at="eki@もうけ"><h4>もうけが出た</h4>
+              <span class="acc" data-at="eki@固定資産売却益" data-anim="pop">固定資産売却<em data-k="eki@収益">益</em></span><br>
+              <span class="kt k-re" data-at="eki@収益" data-anim="pop">収益</span></div>
+            <div class="card" data-at="eki@固定資産売却損"><h4>損が出た</h4>
+              <span class="acc">固定資産売却<em data-k="eki@費用">損</em></span><br>
+              <span class="kt k-ex" data-at="eki@費用" data-anim="pop">費用</span></div>
+          </div>
+        </div>
+        <div class="panel" data-at="pair" data-anim="fade" data-out="interest">
+          <div class="pair">
+            <div data-at="pair@受取手数料"><span class="acc big"><em data-k="pair@受取手数料">受取</em>手数料</span><br><span class="kt k-re">収益</span></div>
+            <div class="vs" data-at="pair@対" data-anim="pop">対に<br>なる</div>
+            <div data-at="pair@支払手数料"><span class="acc big"><em data-k="pair@支払手数料">支払</em>手数料</span><br><span class="kt k-ex">費用</span></div>
+          </div>
+        </div>
+        <div class="panel" data-at="interest" data-anim="fade">
+          <div class="duo">
+            <div class="party2 card" data-at="interest@パン屋"><img src="../../../shop.svg" alt=""><h4>パン屋（借りた側）</h4>
+              <span class="acc" data-at="interest@支払利息" data-anim="pop"><em data-k="interest@支払利息">支払</em>利息</span><br>
+              <span class="kt k-ex" data-at="interest@費用" data-anim="pop">費用</span></div>
+            <div class="flow-arrow" data-at="interest@利息" data-anim="grow-x" data-dur="0.9">利息を払う
+              <svg viewBox="0 0 120 22" preserveAspectRatio="none"><path d="M1 9H99V1l20 10-20 10v-8H1Z" fill="currentColor"/></svg></div>
+            <div class="party2 card" data-at="interest@貸した"><svg class="ic-coins"></svg><h4>お金を貸した側</h4>
+              <span class="acc" data-at="interest@受取利息" data-anim="pop"><em data-k="interest@受取利息">受取</em>利息</span><br>
+              <span class="kt k-re" data-at="interest@収益" data-anim="pop">収益</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 例外：受取手形と支払手形 -->
+  <section class="scene" data-id="except">
+    <div class="ex-wrap">
+      <div class="reigai" data-at="but@例外" data-anim="pop">例外</div>
+      <div class="ex-grid">
+        <div class="tcard card" data-at="but@受取手形"><h4>手形を受け取った</h4>
+          <span class="acc big"><em>受取</em>手形</span>
+          <p class="meaning" data-at="kind@権利">代金を受け取る<span class="dr-t">権利</span></p>
+          <span class="kt k-as" data-at="kind@資産" data-anim="pop">資産</span></div>
+        <div class="paper" data-at="what@手形" data-anim="pop">
+          <div class="pt">約束手形</div>
+          <p><span>金額</span><b>100,000円</b></p>
+          <p><span>支払期日</span><b data-at="what@決まった" data-anim="pop">6月30日</b></p>
+          <p class="promise" data-at="what@約束">この日に代金を払います</p>
+        </div>
+        <div class="tcard card" data-at="but@支払手形"><h4>手形を渡した</h4>
+          <span class="acc big"><em>支払</em>手形</span>
+          <p class="meaning" data-at="kind@義務">代金を払う<span class="cr-t">義務</span></p>
+          <span class="kt k-li" data-at="kind@負債" data-anim="pop">負債</span></div>
+      </div>
+      <div class="tips">
+        <div class="tip card" data-at="tip@もうけ">もうけを受け取った <span class="arrow">→</span> <span class="kt k-re">収益</span><small>受取利息など</small></div>
+        <div class="tip card" data-at="tip@権利">後でお金をもらえる権利 <span class="arrow">→</span> <span class="kt k-as">資産</span><small>受取手形</small></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 立場で入れ替わる科目：同じ取引をパン屋と仕入先の両方から見る -->
+  <section class="scene" data-id="side">
+    <div class="side-wrap">
+      <div class="parties">
+        <div class="party" data-at="intro"><img src="../../../shop.svg" alt=""><b>パン屋</b><span class="role" data-at="buy@仕入れる" data-anim="pop" style="background:var(--cr-strong)">買った側</span></div>
+        <div class="mid">
+          <span class="kake" data-at="kake@約束" data-anim="pop">掛け＝代金は後で</span>
+          <div class="goods" data-at="buy@ジャム" data-anim="grow-x-rev" data-dur="0.9"><svg class="jar"></svg>ジャム
+            <svg class="ar" viewBox="0 0 600 22" preserveAspectRatio="none"><path d="M599 9H25V1L1 11l24 10v-8h574Z" fill="#e0912a"/></svg></div>
+          <div class="pay" data-at="buy@後で" data-anim="grow-x" data-dur="0.9">代金（後で払う）
+            <svg class="ar" viewBox="0 0 600 22" preserveAspectRatio="none"><path d="M1 11H576" stroke="#93a1ad" stroke-width="3" stroke-dasharray="14 10"/><path d="M574 2l25 9-25 9Z" fill="#93a1ad"/></svg></div>
+        </div>
+        <div class="party" data-at="intro+0.2"><svg class="ic-shop2"></svg><b>ジャムの仕入先</b><span class="role" data-at="sell@仕入先" data-anim="pop" style="background:var(--dr-strong)">売った側</span></div>
+      </div>
+      <div class="books2">
+        <div class="bk card" data-at="buy@かいかけきん"><h4>パン屋の帳簿</h4>
+          <span class="acc big">買掛金</span>
+          <span class="what"><span class="kt k-li" data-at="buy@負債" data-anim="pop">負債</span>後で払う義務</span></div>
+        <div class="bk card" data-at="sell@うりかけきん"><h4>仕入先の帳簿</h4>
+          <span class="acc big">売掛金</span>
+          <span class="what"><span class="kt k-as" data-at="sell@資産" data-anim="pop">資産</span>後で受け取る権利</span></div>
+      </div>
+      <div class="loanrow">
+        <div class="lr2 card" data-at="loan@かりいれきん"><span data-at="loan@借りた">借りた側</span><span class="acc">借入金</span><span class="kt k-li" data-at="loan@負債" data-anim="pop">負債</span></div>
+        <div class="swap" data-at="loan@関係" data-anim="pop">⇄</div>
+        <div class="lr2 card" data-at="loan@かしつけきん"><span data-at="loan@貸した">貸した側</span><span class="acc">貸付金</span><span class="kt k-as" data-at="loan@資産" data-anim="pop">資産</span></div>
+      </div>
+      <div class="banner" data-at="rule@立場" data-anim="pop">立場が変わると、<span class="l">科目も分類も</span>入れ替わる</div>
+    </div>
+  </section>
+
+  <!-- 5 「前」と「未」：払う側・受け取る側 × 先に・まだ の4マス -->
+  <section class="scene" data-id="timing">
+    <div class="mm">
+      <div></div>
+      <div class="hd" data-at="intro@先に" data-anim="pop"><b>前</b>＝先に</div>
+      <div class="hd" data-at="intro@まだ" data-anim="pop"><b>未</b>＝まだ</div>
+      <div class="rh" data-at="maebarai">払う側</div>
+      <div class="cell" data-at="maebarai@前払金">
+        <span class="acc"><em data-k="maebarai@前払金+0.3">前払</em>金</span>
+        <span class="eg">ジャムの代金を先に払った</span>
+        <span class="res" data-at="maebarai@権利" data-k="rule@権利">受け取る権利が残る <span class="kt k-as" data-at="maebarai@資産" data-anim="pop">資産</span></span>
+        <span class="more" data-at="rule@前払保険料" data-anim="pop"><span class="acc"><em>前払</em>保険料</span></span></div>
+      <div class="cell" data-at="mibarai@未払い金">
+        <span class="acc"><em data-k="mibarai@未払い金+0.3">未払</em>金</span>
+        <span class="eg">オーブンの代金をまだ払っていない</span>
+        <span class="res" data-at="mibarai@義務" data-k="rule@義務">払う義務が残る <span class="kt k-li" data-at="mibarai@負債" data-anim="pop">負債</span></span>
+        <span class="more" data-at="rule@未払い利息" data-anim="pop"><span class="acc"><em>未払</em>利息</span></span></div>
+      <div class="rh" data-at="maeuke">受け取る側</div>
+      <div class="cell" data-at="maeuke@前受金">
+        <span class="acc"><em data-k="maeuke@前受金+0.3">前受</em>金</span>
+        <span class="eg">パンの予約で代金を先にもらった</span>
+        <span class="res" data-at="maeuke@義務" data-k="rule@義務">パンを渡す義務が残る <span class="kt k-li" data-at="maeuke@負債" data-anim="pop">負債</span></span></div>
+      <div class="cell" data-at="mishu@未収入金">
+        <span class="acc"><em data-k="mishu@未収入金+0.3">未収</em>入金</span>
+        <span class="eg">古いオーブンの代金をまだもらっていない</span>
+        <span class="res" data-at="mishu@権利" data-k="rule@権利">受け取る権利が残る <span class="kt k-as" data-at="mishu@資産" data-anim="pop">資産</span></span></div>
+    </div>
+    <div class="slot">
+      <div class="diff card" data-at="diff" data-anim="fade" data-out="rule">
+        <span class="lab" data-at="diff@商品なら">売り物の商品<small>ジャムなど</small></span>
+        <span class="vals" data-at="diff@商品なら"><span class="acc">買掛金</span><span class="acc">売掛金</span></span>
+        <span class="lab" data-at="diff@商品以外">商品以外<small>オーブンなど</small></span>
+        <span class="vals" data-at="diff@商品以外"><span class="acc">未払金</span><span class="acc">未収入金</span></span>
+      </div>
+      <div class="big-rule card" data-at="rule" data-anim="fade" data-out="azukari">
+        <span data-at="rule@権利">権利が残る <span class="arrow">→</span> <span class="kt k-as">資産</span></span>
+        <span data-at="rule@義務">義務が残る <span class="arrow">→</span> <span class="kt k-li">負債</span></span>
+      </div>
+      <div class="azukari card" data-at="azukari" data-anim="fade">
+        <span data-at="azukari@所得税">給料から預かった所得税</span><span class="arrow">→</span>
+        <span data-at="azukari@納める">後で納める義務</span><span class="arrow">→</span>
+        <span class="acc" data-at="azukari@預り金" data-anim="pop">所得税<em data-k="azukari@預り金+0.3">預り金</em></span>
+        <span class="kt k-li" data-at="azukari@負債" data-anim="pop">負債</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- まとめ：借方側（資産・費用）と貸方側（負債・収益）に分けて見分け方を並べる -->
+  <section class="scene" data-id="summary">
+    <h2 class="sum-title" data-at="one" data-anim="fade">まとめ　名前の形で見当をつける</h2>
+    <div class="sum2">
+      <div class="shd dr" data-at="last@分類" data-anim="pop">借方（左）で増える</div>
+      <div class="shd cr" data-at="last@分類" data-anim="pop">貸方（右）で増える</div>
+      <div class="sc k-as" data-at="one+0.4"><span class="kn">資産</span>
+        <div class="pats"><span class="chip" data-at="bs@権利" data-anim="pop">前払〜</span><span class="chip" data-at="bs@権利+0.2" data-anim="pop">未収〜</span>
+          <span class="chip sub" data-at="pl@手形" data-anim="pop">受取手形</span></div>
+        <span class="badge" data-at="last@権利" data-anim="pop">権利</span></div>
+      <div class="sc k-li" data-at="one+0.5"><span class="kn">負債</span>
+        <div class="pats"><span class="chip" data-at="bs@義務" data-anim="pop">前受〜</span><span class="chip" data-at="bs@義務+0.2" data-anim="pop">未払〜</span>
+          <span class="chip" data-at="bs@義務+0.4" data-anim="pop">〜預り金</span><span class="chip sub" data-at="pl@手形+0.2" data-anim="pop">支払手形</span></div>
+        <span class="badge" data-at="last@義務" data-anim="pop">義務</span></div>
+      <div class="sc k-ex" data-at="one+0.6"><span class="kn">費用</span>
+        <div class="pats"><span class="chip" data-at="pl@費用" data-anim="pop">〜費</span><span class="chip" data-at="pl@費用+0.15" data-anim="pop">〜損</span>
+          <span class="chip" data-at="pl@費用+0.3" data-anim="pop">支払〜</span></div>
+        <span class="badge" data-at="last@かかった" data-anim="pop">かかったお金</span></div>
+      <div class="sc k-re" data-at="one+0.7"><span class="kn">収益</span>
+        <div class="pats"><span class="chip" data-at="pl@収益" data-anim="pop">〜益</span><span class="chip" data-at="pl@収益+0.15" data-anim="pop">受取〜</span></div>
+        <span class="badge" data-at="last@もうけ" data-anim="pop">もうけ</span></div>
+    </div>
+  </section>
+
+  <!-- 終わり -->
+  <section class="scene" data-id="end">
+    <div class="end-card" data-at="thanks" data-anim="fade">
+      <p class="end-sub">勘定科目は丸暗記しない</p>
+      <h2 class="end-title">ご視聴ありがとうございました</h2>
+    </div>
+    <p class="credit"></p>
+  </section>
+
+  <div class="subtitle"></div>
+  <div class="progress"></div>
+</div>
+
+<script>
+// アイコン。アプリのパン屋の絵（shop.svg）と同じ線の色・太さで描く
+const LINE = 'stroke="#164e4a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"';
+const ICONS = {
+  cash: `<svg viewBox="0 0 190 125" fill="none"><ellipse cx="95" cy="114" rx="78" ry="7" fill="#cbdbe7"/><g ${LINE}>
+    <rect x="20" y="20" width="122" height="66" rx="6" fill="#bfe0c6" transform="rotate(-6 81 53)"/>
+    <rect x="32" y="32" width="122" height="66" rx="6" fill="#dff1e2"/>
+    <circle cx="93" cy="65" r="19" fill="#fff"/><path d="M86 55l7 9 7-9M93 64v12M86 67h14M86 72h14" stroke-width="2.5"/>
+    <path d="M44 44h14M128 88h14"/>
+    <circle cx="146" cy="96" r="16" fill="#ffcd6b"/><circle cx="122" cy="104" r="11" fill="#ffdc8f"/></g></svg>`,
+  land: `<svg viewBox="0 0 190 125" fill="none"><ellipse cx="95" cy="112" rx="84" ry="8" fill="#cbdbe7"/><g ${LINE}>
+    <path d="M12 84 52 46h126l-40 38Z" fill="#b8d98c"/><path d="M12 84h126v14H12Z" fill="#c9995f"/><path d="M138 84l40-38v14l-40 38Z" fill="#a97d4b"/>
+    <path d="M12 84V68m126 16V68M52 46V30m126 16V30"/>
+    <path d="M12 68 52 30h126l-40 38Z" stroke-width="2" stroke-dasharray="6 6"/>
+    <path d="M70 70l4-9 4 9M104 60l4-9 4 9M128 72l3-7 3 7" stroke-width="2.5"/></g></svg>`,
+  oven: `<svg viewBox="0 0 190 125" fill="none"><ellipse cx="95" cy="115" rx="70" ry="7" fill="#cbdbe7"/><g ${LINE}>
+    <rect x="38" y="12" width="114" height="96" rx="9" fill="#eef1f2"/><path d="M38 34h114"/>
+    <circle cx="56" cy="23" r="4.5" fill="#f2b33d"/><circle cx="72" cy="23" r="4.5" fill="#f2b33d"/><rect x="122" y="18" width="20" height="9" rx="2" fill="#7dc3b3"/>
+    <rect x="52" y="46" width="86" height="50" rx="6" fill="#ffb867"/>
+    <path d="M66 86c0-15 22-19 29-9 8-10 29-5 29 9Z" fill="#f7d08a"/><path d="M80 78l3 4m14-5 3 4" stroke-width="2.5"/></g></svg>`,
+  coins: `<svg viewBox="0 0 190 125" fill="none"><ellipse cx="95" cy="114" rx="70" ry="7" fill="#cbdbe7"/><g ${LINE}>
+    <path d="M52 98v-14h60v14c0 6-13 10-30 10s-30-4-30-10Z" fill="#f2b33d"/><ellipse cx="82" cy="84" rx="30" ry="9" fill="#ffd98a"/>
+    <path d="M52 80V66h60v14" fill="#f2b33d"/><ellipse cx="82" cy="66" rx="30" ry="9" fill="#ffd98a"/>
+    <path d="M52 62V48h60v14" fill="#f2b33d"/><ellipse cx="82" cy="48" rx="30" ry="9" fill="#ffe7b0"/>
+    <circle cx="138" cy="92" r="18" fill="#ffcd6b"/><circle cx="138" cy="92" r="9"/></g></svg>`,
+  shop2: `<svg viewBox="0 0 230 150" fill="none"><ellipse cx="115" cy="138" rx="96" ry="9" fill="#cbdbe7"/><g ${LINE}>
+    <path d="M40 60h150v74H40Z" fill="#fdf1e4"/><path d="M28 62 115 20l87 42Z" fill="#c8475a"/>
+    <rect x="54" y="78" width="64" height="40" rx="3" fill="#fff6e2"/>
+    <path d="M62 92h16v20H62ZM92 92h16v20H92Z" fill="#e05b6f"/><path d="M64 86h12v6H64ZM94 86h12v6H94Z" fill="#f2b33d"/>
+    <rect x="134" y="84" width="40" height="50" rx="2" fill="#8c3a4a"/><circle cx="166" cy="110" r="2.5" fill="#ffcb6a" stroke="none"/></g></svg>`,
+  jar: `<svg viewBox="0 0 60 70" fill="none"><g ${LINE}><rect x="14" y="6" width="32" height="12" rx="3" fill="#f2b33d"/>
+    <path d="M10 20h40v36a8 8 0 0 1-8 8H18a8 8 0 0 1-8-8Z" fill="#e05b6f"/><rect x="17" y="32" width="26" height="16" rx="3" fill="#fff"/></g></svg>`,
+};
+for (const [name, svg] of Object.entries(ICONS)) {
+  document.querySelectorAll(`svg.ic-${name}, svg.${name}`).forEach(s => {
+    const t = document.createElement('template'); t.innerHTML = svg.trim();
+    const n = t.content.firstChild; n.setAttribute('class', s.getAttribute('class')); s.replaceWith(n);
+  });
+}
+
+// 音声のクレジット
+document.querySelector('.credit').textContent = '音声：' + [...new Set(Object.values(TIMING.speakers).map(s => s.credit).filter(Boolean))].join('、');
+</script>
+<script src="../../lib/engine.js"></script>
+</body>
+</html>

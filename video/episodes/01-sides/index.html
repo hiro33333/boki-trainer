@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>借方・貸方のしくみと歴史</title>
+<link rel="stylesheet" href="../../lib/base.css">
+<!-- 時刻の指定（data-at など）は台本のセリフ名 "k" で書く。narration.json と dialogue.json の両方にある名前・語を使う。 -->
+<style>
+/* タイトル */
+.title-grid { display: grid; grid-template-columns: 1fr 640px; gap: 80px; align-items: center; width: 100%; }
+.kicker { margin: 0 0 18px; font-size: 32px; color: var(--primary); font-weight: 700; letter-spacing: .1em; }
+h1 { margin: 0 0 40px; font-size: 104px; line-height: 1.25; letter-spacing: .02em; color: #183a5c; }
+.toc { list-style: none; margin: 0; padding: 0; display: flex; gap: 18px; }
+.toc li { padding: 10px 26px; border-radius: 999px; background: #fff; border: 2px solid #d3dbe3; font-size: 30px; font-weight: 700; color: #3a4a5a; }
+.toc li span { color: var(--primary); margin-right: 10px; }
+.tacc.big { font-size: 64px; box-shadow: 0 14px 40px rgba(30,50,60,.14); }
+.tacc.big > .body { min-height: 300px; }
+
+/* 帳簿の左右 */
+.lr { position: relative; width: 1400px; }
+.book-title { text-align: center; font-size: 34px; color: var(--muted); margin-bottom: 14px; letter-spacing: .3em; }
+.tacc.huge { font-size: 76px; box-shadow: 0 14px 40px rgba(30,50,60,.14); }
+.tacc.huge > .body { min-height: 330px; font-size: 44px; }
+.tacc.huge > .body.r { background: rgba(255, 236, 190, calc(var(--k,0) * .9)); }
+.entry { font-weight: 700; color: var(--cr); background: #fff; border: 3px dashed var(--cr-strong); border-radius: 16px; padding: 10px 26px; }
+.bubble { position: absolute; left: 140px; top: 520px; background: #fff; border: 3px solid #e2a04a; color: #7a4a0c;
+  padding: 18px 34px; border-radius: 26px; font-size: 44px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.08); }
+.bubble::after { content: ""; position: absolute; right: -26px; top: 32px; border: 14px solid transparent; border-left: 16px solid #e2a04a; }
+.qmark { position: absolute; right: -170px; top: 330px; font-size: 220px; line-height: 1; font-weight: 700; color: #d2462e; }
+
+/* 銀行がパン屋に貸す */
+.flow { display: grid; grid-template-columns: 420px 1fr 420px; align-items: center; width: 100%; gap: 30px; }
+.actor { text-align: center; }
+.actor svg, .actor img { width: 380px; height: 250px; display: block; margin: 0 auto 6px; }
+.actor b { display: block; font-size: 52px; }
+.role { display: inline-block; margin-top: 12px; padding: 6px 28px; border-radius: 999px; font-size: 38px; font-weight: 700; color: #fff; }
+.role.lender { background: var(--cr-strong); } .role.borrower { background: var(--dr-strong); }
+.money { text-align: center; color: #924b08; font-weight: 700; font-size: 64px; padding-bottom: 90px; }
+.money svg { display: block; width: 100%; height: 56px; color: #e0912a; }
+.flow-note { margin-top: 40px; font-size: 44px; text-align: center; }
+.flow-note em { font-style: normal; font-weight: 700; }
+
+/* 二つの帳簿 */
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; width: 100%; }
+.ledger { padding: 26px 34px 24px; }
+.ledger header { display: flex; align-items: center; gap: 20px; margin-bottom: 16px; }
+.ledger header svg, .ledger header img { width: 120px; height: 80px; }
+.ledger header b { display: block; font-size: 44px; line-height: 1.2; }
+.ledger header small { font-size: 30px; color: var(--muted); }
+.ledger .tacc { font-size: 34px; }
+.ledger .tacc > .body { min-height: 190px; font-size: 44px; flex-direction: column; gap: 12px; padding: 10px; }
+.ledger .body small { font-size: 28px; font-weight: 700; color: var(--note); text-align: center; line-height: 1.35; }
+.why { margin: 16px 0 0; font-size: 36px; font-weight: 700; text-align: center; }
+.banner { margin-top: 34px; padding: 18px 46px; border-radius: 22px; background: #183a5c; color: #fff; font-size: 48px; font-weight: 700; box-shadow: 0 10px 30px rgba(24,58,92,.3); }
+.banner .l { color: #9fe3cf; } .banner .r { color: #b9cffb; }
+
+/* 人名勘定 */
+.pill { font-size: 38px; font-weight: 700; padding: 8px 30px; border-radius: 999px; background: #5d4316; color: #fff; margin: 0 0 22px; }
+.trio { display: grid; grid-template-columns: 1fr 130px 1fr 130px 1fr; align-items: center; width: 100%; }
+.pbook { border-radius: 18px; padding: 14px 16px 16px; background: #f7ecd2; border: 2px solid #dcc79a; }
+.pbook.main { box-shadow: 0 0 0 5px #e9c46a; }
+.pbook h4 { margin: 0 0 10px; text-align: center; font-size: 34px; color: #5d4316; }
+.ptab { display: grid; grid-template-columns: 1.15fr 1fr 1fr; border-radius: 12px; overflow: hidden; background: #fff; border: 2px solid #d8c9a6; font-size: 30px; }
+.ptab > div { padding: 6px 8px; text-align: center; border-top: 2px solid #eadfc6; min-height: 54px; display: flex; align-items: center; justify-content: center; }
+.ptab > .h { border-top: 0; font-weight: 700; min-height: 0; font-size: 28px; }
+.ptab > .h.x { background: #f3ead6; color: #5d4316; }
+.ptab > .h.dr, .ptab > .h.cr { box-shadow: inset 0 0 0 calc(var(--k,0) * 5px) var(--gold); }
+.ptab > .h.dr { background: var(--dr-bg); color: var(--dr); } .ptab > .h.cr { background: var(--cr-bg); color: var(--cr); }
+.ptab > .nm { font-weight: 700; color: #5d4316; background: #fbf6ea; }
+.ptab > .v { border-left: 2px solid #eadfc6; font-weight: 700; color: var(--mark); }
+.parrow { text-align: center; font-size: 28px; font-weight: 700; color: #924b08; line-height: 1.2; }
+.parrow svg { display: block; width: 100%; height: 30px; color: #e0912a; margin-top: 4px; }
+.spread { margin: 18px 0 14px; font-size: 34px; font-weight: 700; color: var(--primary); }
+.books { display: flex; gap: 34px; justify-content: center; }
+.mini { width: 340px; border-radius: 16px; padding: 10px 16px 14px; background: #fff; border: 2px solid #d8e0e6; }
+.mini h4 { margin: 0 0 8px; text-align: center; font-size: 32px; }
+.mini .tacc { font-size: 28px; }
+.mini .tacc > .body { min-height: 40px; }
+.mini .tacc > .dr, .mini .tacc > .cr { box-shadow: inset 0 0 0 calc(var(--k,0) * 5px) var(--gold); padding: 6px; }
+.keep { margin-top: 18px; font-size: 38px; font-weight: 700; }
+
+/* 年表 */
+.tl { position: relative; width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; padding-top: 60px; }
+.tl-line { position: absolute; left: 4%; right: 4%; top: 22px; height: 8px; border-radius: 4px; background: #c8e2da; }
+.tl-item { position: relative; padding: 26px 28px 28px; }
+.tl-item::before { content: ""; position: absolute; left: 50%; top: -55px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%;
+  background: #208472; outline: 8px solid #f6f4ee; }
+.tl-head { display: flex; align-items: center; gap: 18px; margin-bottom: 18px; }
+.tl-item .who { position: relative; flex: none; margin: 0 0 0 8px; width: 164px; height: 164px; }
+.tl-item .who img { width: 100%; height: 100%; display: block; border-radius: 50%; object-fit: cover;
+  border: 5px solid #fff; box-shadow: 0 0 0 3px #dccfb2, 0 6px 16px rgba(60, 50, 30, .18); background: #efe6d3; }
+.tl-item .who img.icon { object-fit: contain; padding: 22px; background: #e8f3ef; box-shadow: 0 0 0 3px #c8e2da; }
+.tl-item .who figcaption { position: absolute; left: 50%; bottom: -12px; translate: -50% 0; white-space: nowrap;
+  font-size: 21px; color: var(--muted); background: #fff; border: 1px solid #e0d9c8; border-radius: 99px; padding: 1px 12px; }
+.tl-item h3 { margin: 0; font-size: 44px; color: #183a5c; line-height: 1.15; white-space: nowrap; }
+.tl-item h4 { margin: 6px 0 0; font-size: 30px; color: var(--primary); }
+.tl-item p { margin: 0; font-size: 31px; line-height: 1.6; }
+.tl-item p.yomi { margin-top: 6px; font-size: 26px; color: var(--muted); }
+.tl-item .photo { position: absolute; right: 24px; top: 14px; font-size: 20px; color: var(--muted); }
+.def { margin-top: 34px; display: flex; align-items: center; gap: 40px; font-size: 40px; }
+.def .tag { display: flex; gap: 10px; }
+.def .tag span { padding: 8px 22px; border-radius: 12px; font-weight: 700; font-size: 34px; }
+
+/* 貸借対照表 */
+.bs { width: 1300px; display: flex; flex-direction: column; align-items: center; }
+.bs-top { position: relative; height: 84px; width: 100%; }
+.bs-top > * { position: absolute; left: 0; right: 0; text-align: center; margin: 0; }
+.bs-title { font-size: 56px; color: #183a5c; }
+.bs-title small { font-size: 28px; color: var(--muted); margin-left: 12px; font-weight: 400; }
+.eq { font-size: 60px; font-weight: 700; color: #183a5c; }
+.bs-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; width: 100%; }
+.bs-col { position: relative; border-radius: 22px; background: #fff; border: 2px solid #d9e0e4; display: flex; flex-direction: column; }
+.bs-head { text-align: center; padding: 8px 6px 6px; border-radius: 20px 20px 0 0; }
+.bs-head b { display: block; font-size: 38px; }
+.bs-head .cap { display: block; font-size: 28px; height: 40px; line-height: 40px; }
+.bs-col:first-child .bs-head { background: var(--dr-bg); color: var(--dr); }
+.bs-col:last-child .bs-head { background: var(--cr-bg); color: var(--cr); }
+.stack { height: 400px; margin: 16px 24px 0; display: flex; flex-direction: column; }
+.seg { flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 22px; color: #fff; font-weight: 700;
+  font-size: 30px; line-height: 1; overflow: hidden; white-space: nowrap; border-bottom: 3px solid #fff;
+  box-shadow: inset 0 0 0 calc(var(--k,0) * 7px) var(--gold); }
+.seg small { font-weight: 400; font-size: 26px; margin-left: 8px; }
+.seg.cash { background: var(--dr-strong); } .seg.land { background: #76a74c; } .seg.building { background: #d67c22; }
+.seg.oven { background: #ac5c89; } .seg.loan { background: var(--cr-strong); } .seg.owner { background: #6fa8d6; }
+.bs-sum { text-align: center; padding: 6px; font-size: 32px; margin-top: 14px; background: #f3f5f4; border-radius: 0 0 20px 20px; }
+.bs-sum b { box-shadow: inset 0 calc(var(--k,0) * -18px) rgba(242,179,61,.6); padding: 0 6px; }
+.callout { position: absolute; left: 70px; right: 70px; top: 380px; padding: 18px 20px; border-radius: 18px; background: #fff;
+  color: var(--dr); font-size: 34px; font-weight: 700; text-align: center; line-height: 1.4; box-shadow: 0 8px 26px rgba(0,0,0,.22); }
+.callout small { display: block; font-size: 28px; color: var(--note); }
+.stamp { position: absolute; left: 50%; margin-left: -125px; top: 446px; rotate: -6deg; border: 5px solid #c34530; color: #c34530; background: rgba(255,255,255,.92);
+  font-size: 40px; font-weight: 700; padding: 4px 22px; border-radius: 14px; }
+.bracket { position: absolute; left: -240px; top: 0; width: 230px; display: flex; align-items: center; justify-content: flex-end;
+  gap: 10px; font-size: 32px; font-weight: 700; color: var(--note); text-align: right; line-height: 1.3; }
+.bracket i { width: 24px; align-self: stretch; border: 5px solid #d8a03c; border-right: 0; border-radius: 14px 0 0 14px; }
+
+/* 仕訳 */
+.concepts { display: flex; gap: 40px; margin-bottom: 30px; }
+.concept { padding: 16px 34px; border-radius: 20px; background: #fff; border: 2px solid #d9e0e4; font-size: 34px; }
+.concept b { margin-right: 18px; color: #183a5c; }
+.concept em { font-style: normal; font-weight: 700; color: var(--note); }
+.jr { display: grid; grid-template-columns: 470px 1fr 1fr; width: 100%; border-radius: 22px; background: #fff; border: 2px solid #d9e0e4; }
+.jr > div { padding: 14px 26px; border-top: 2px solid #e3e8ea; display: flex; flex-direction: column; justify-content: center; position: relative; }
+.jr > .h { border-top: 0; text-align: center; font-weight: 700; font-size: 34px; padding: 12px; }
+.jr > .h.x { background: #f1f4f3; border-radius: 20px 0 0 0; }
+.jr > .h.dr { background: var(--dr-bg); color: var(--dr); } .jr > .h.cr { background: var(--cr-bg); color: var(--cr); border-radius: 0 20px 0 0; }
+.jr > .t { font-size: 34px; font-weight: 700; }
+.jr > .t small { font-size: 28px; font-weight: 400; color: var(--muted); line-height: 1.35; }
+.jr > .c { text-align: center; font-size: 38px; border-left: 2px solid #e3e8ea; }
+.jr > .c small { font-size: 28px; color: var(--muted); }
+.jr > .c b { margin-right: 14px; }
+.jr > .c.focus { background: rgba(255, 228, 160, calc(var(--k,0) * .85)); }
+.jr .ord { position: absolute; left: 14px; top: 10px; font-style: normal; font-size: 28px; font-weight: 700; color: #fff; background: #e0912a;
+  width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+/* 左右のセルの境目に置く矢印（中の三角で向きを決める） */
+.jr .toL { position: absolute; left: -26px; top: 50%; margin-top: -24px; width: 48px; height: 48px; border-radius: 50%; background: #e0912a;
+  color: #fff; font-size: 26px; font-style: normal; display: flex; align-items: center; justify-content: center; z-index: 2; box-shadow: 0 0 0 4px #fff; }
+.jr .toL svg { width: 24px; height: 24px; }
+.jr { position: relative; }
+.jr > .h.dr, .jr > .h.cr { flex-direction: row; justify-content: center; align-items: center; gap: 14px; }
+.jr > .h .role { font-size: 24px; padding: 3px 14px 5px; border-radius: 99px; background: #fff; }
+.jr > .h.dr .role { color: var(--dr); } .jr > .h.cr .role { color: var(--cr); }
+/* 借りる場面の「もし使い道が違ったら」。まだ空いている2・3行目の借方の欄に出す */
+.jr .uses { position: absolute; left: 492px; top: 252px; width: 590px; box-sizing: border-box; display: block; padding: 18px 30px 22px;
+  background: #fffaf0; border: 2px solid #efd9a6; border-radius: 18px; box-shadow: 0 10px 24px rgba(60, 50, 30, .10); }
+.jr .uses h5 { margin: 0 0 8px; font-size: 28px; color: #8a5a12; }
+.jr .uses p { margin: 8px 0 0; display: grid; grid-template-columns: 1fr 56px 110px; align-items: center; font-size: 32px; }
+.jr .uses p span { color: var(--muted); } .jr .uses p i { font-style: normal; color: #e0912a; text-align: center; }
+.jr .uses p b { color: var(--dr); }
+/* 買う場面の「もし払い方が違ったら」。まだ空いている3行目に横長で出す。右に書く科目なので貸方の色 */
+.jr .uses.wide { left: 22px; right: 22px; width: auto; top: 404px; padding: 14px 30px 18px; }
+.jr .uses.wide .row { display: flex; justify-content: space-between; gap: 30px; }
+.jr .uses.wide p { margin: 0; grid-template-columns: auto 50px auto; font-size: 31px; }
+.jr .uses.wide p b { color: var(--cr); }
+
+/* 早見表 */
+.rule-wrap { display: grid; grid-template-columns: 980px 1fr; gap: 44px; width: 100%; align-items: center; }
+.rt { display: grid; grid-template-columns: 1.3fr 1fr 1fr; border-radius: 22px; overflow: hidden; background: #fff; border: 2px solid #d9e0e4; }
+.rt > div { padding: 10px 18px; border-top: 2px solid #e3e8ea; text-align: center; font-size: 38px; min-height: 100px;
+  display: flex; flex-direction: column; justify-content: center; }
+.rt > .h { border-top: 0; font-weight: 700; font-size: 32px; min-height: 0; }
+.rt > .h.dr { background: var(--dr-bg); color: var(--dr); } .rt > .h.cr { background: var(--cr-bg); color: var(--cr); } .rt > .h.x { background: #f1f4f3; }
+.rt > .rh { font-weight: 700; }
+.rt > .rh small { font-size: 26px; font-weight: 400; color: var(--muted); }
+.rt > .v { border-left: 2px solid #e3e8ea; color: #7b8792; }
+.rt > .v.up { color: var(--mark); font-weight: 700; }
+.rt > .v.up span { background: var(--mark-bg); box-shadow: inset 0 0 0 3px #e7a99c; border-radius: 12px; padding: 2px 18px; }
+.side { padding: 28px 30px; }
+.side .eq2 { font-size: 40px; font-weight: 700; text-align: center; color: #183a5c; padding: 6px 0; }
+.side .eq2 + .eq2 { border-top: 2px dashed #d9e0e4; }
+.side .eq2 span[data-k] { padding: 0 6px; border-radius: 10px; background: rgba(242,179,61, calc(var(--k,0) * .5)); }
+.side p { margin: 12px 0 0; font-size: 32px; line-height: 1.5; }
+
+/* まとめ */
+.sum-title { font-size: 60px; margin: 0 0 30px; color: #183a5c; }
+.sum-card { display: flex; gap: 34px; align-items: center; width: 1400px; padding: 30px 46px; margin-bottom: 26px; }
+.sum-card .num { flex: none; width: 84px; height: 84px; border-radius: 50%; background: var(--primary); color: #fff;
+  font-size: 46px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.sum-card b { font-size: 44px; display: block; line-height: 1.4; }
+.sum-card p { margin: 6px 0 0; font-size: 36px; color: var(--muted); }
+/* 終わり */
+.end-card { text-align: center; margin-bottom: 120px; }
+.end-sub { margin: 0 0 18px; font-size: 34px; color: var(--primary); font-weight: 700; letter-spacing: .06em; }
+.end-title { margin: 0; font-size: 76px; color: #183a5c; }
+.credit { position: absolute; right: 0; bottom: -110px; margin: 0; font-size: 26px; color: var(--muted); }
+/* 終わりの画面は大きな文字と同じなので字幕を出さない */
+body[data-scene="end"] .subtitle { visibility: hidden; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="chapter"></div>
+
+  <!-- 0 タイトル -->
+  <section class="scene" data-id="title">
+    <div class="title-grid">
+      <div>
+        <p class="kicker" data-at="open">はじめての簿記 ｜ 図解レッスン</p>
+        <h1 data-at="open+0.2">借方・貸方の<br>しくみと歴史</h1>
+        <ol class="toc">
+          <li data-at="plan@由来" data-anim="left"><span>1</span>由来と歴史</li>
+          <li data-at="plan@由来+0.3" data-anim="left"><span>2</span>貸借対照表</li>
+          <li data-at="plan@使い分け" data-anim="left"><span>3</span>仕訳の左右</li>
+        </ol>
+      </div>
+      <div class="tacc big" data-at="open+0.4" data-anim="fade">
+        <div class="dr" data-at="open@かりかた" data-anim="pop">借方<small>かりかた</small></div>
+        <div class="cr" data-at="open@かしかた" data-anim="pop">貸方<small>かしかた</small></div>
+        <div class="body l"></div><div class="body r"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1 帳簿の左右 -->
+  <section class="scene" data-id="lr">
+    <div class="lr">
+      <div class="book-title" data-at="names" data-anim="fade">帳　簿</div>
+      <div class="tacc huge" data-at="names" data-anim="fade" data-k="odd@かしかた">
+        <div class="dr" data-at="names@かりかた" data-anim="pop">借方<small>かりかた ／ 左</small></div>
+        <div class="cr" data-at="names@かしかた" data-anim="pop">貸方<small>かしかた ／ 右</small></div>
+        <div class="body l"></div>
+        <div class="body r"><span class="entry" data-at="odd@かしかた" data-anim="pop">借りたお金</span></div>
+      </div>
+      <div class="bubble" data-at="odd@借り" data-anim="pop">お金を「借りた」のに…</div>
+      <div class="qmark" data-at="odd@あべこべ" data-anim="pop">？</div>
+    </div>
+  </section>
+
+  <!-- 2 銀行がパン屋に貸す -->
+  <section class="scene" data-id="lend">
+    <div class="flow">
+      <div class="actor" data-at="ex@銀行" data-anim="pop"><svg class="bank"></svg><b>銀行</b>
+        <span class="role lender" data-at="roles@貸し手">貸し手</span></div>
+      <div class="money" data-at="ex@800万" data-anim="grow-x" data-dur="1.1">800万円
+        <svg viewBox="0 0 120 22" preserveAspectRatio="none"><path d="M1 9H99V1l20 10-20 10v-8H1Z" fill="currentColor"/></svg></div>
+      <div class="actor" data-at="ex@パン屋" data-anim="pop"><img src="../../../shop.svg" alt=""><b>パン屋</b>
+        <span class="role borrower" data-at="roles@借り手">借り手</span></div>
+    </div>
+    <div class="note flow-note" data-at="clue@名前"><strong>名前の手がかり</strong>
+      昔の商人は、<em class="hl" data-k="clue@取引">取引相手ごとに</em>貸し借りを記録していた</div>
+  </section>
+
+  <!-- 3 二つの帳簿 -->
+  <section class="scene" data-id="ledgers">
+    <div class="two">
+      <div class="card ledger" data-at="shop@パン屋">
+        <header><img src="../../../shop.svg" alt=""><div><b>パン屋の帳簿</b><small>銀行についての記録</small></div></header>
+        <div class="tacc"><div class="dr">借方（左）</div><div class="cr">貸方（右）</div>
+          <div class="body l"><span class="dash">―</span></div>
+          <div class="body r"><span class="mark" data-at="shopR@800万" data-anim="pop">★ 800万円</span>
+            <small data-at="@債務">銀行からの借入金<br>（債務）</small></div></div>
+        <p class="why" data-at="shopR@貸し手">銀行は<span class="cr-t">貸し手</span> → 右（貸方）</p>
+      </div>
+      <div class="card ledger" data-at="bank@銀行">
+        <header><svg class="bank"></svg><div><b>銀行の帳簿</b><small>パン屋についての記録</small></div></header>
+        <div class="tacc"><div class="dr">借方（左）</div><div class="cr">貸方（右）</div>
+          <div class="body l"><span class="mark" data-at="bankL@かりかた" data-anim="pop">★ 800万円</span>
+            <small data-at="@債権">パン屋に貸したお金<br>（債権）</small></div>
+          <div class="body r"><span class="dash">―</span></div></div>
+        <p class="why" data-at="bankL@借り手">パン屋は<span class="dr-t">借り手</span> → 左（借方）</p>
+      </div>
+    </div>
+    <div class="banner" data-at="rule@相手" data-anim="pop">相手が<span class="l">借り手</span>なら左　／　<span class="r">貸し手</span>なら右</div>
+  </section>
+
+  <!-- 4 人名勘定：それぞれの帳簿に、取引相手の名前の欄がある -->
+  <section class="scene" data-id="person">
+    <div class="pill" data-at="def@じんめい" data-anim="pop">人名勘定　＝　取引相手の名前をつけた記録の欄</div>
+    <div class="trio" data-k="keep@呼び名">
+      <div class="pbook" data-at="ex@銀行">
+        <h4>C銀行の帳簿</h4>
+        <div class="ptab"><div class="h x">相手</div><div class="h dr">借方</div><div class="h cr">貸方</div>
+          <div class="nm">B商会</div><div class="v"><span data-at="book@右+0.6" data-anim="pop">300</span></div><div class="v"></div></div>
+      </div>
+      <div class="parrow" data-at="ex@借り" data-anim="grow-x" data-dur="0.8">300<br>貸す
+        <svg viewBox="0 0 120 22" preserveAspectRatio="none"><path d="M1 9H99V1l20 10-20 10v-8H1Z" fill="currentColor"/></svg></div>
+      <div class="pbook main" data-at="ex@商会">
+        <h4>B商会の帳簿</h4>
+        <div class="ptab"><div class="h x">相手</div><div class="h dr">借方</div><div class="h cr">貸方</div>
+          <div class="nm">C銀行</div><div class="v"></div><div class="v"><span data-at="book@右" data-anim="pop">300</span></div>
+          <div class="nm">Aさん</div><div class="v"><span data-at="book@左" data-anim="pop">50</span></div><div class="v"></div></div>
+      </div>
+      <div class="parrow" data-at="ex@貸し" data-anim="grow-x" data-dur="0.8">50<br>貸す
+        <svg viewBox="0 0 120 22" preserveAspectRatio="none"><path d="M1 9H99V1l20 10-20 10v-8H1Z" fill="currentColor"/></svg></div>
+      <div class="pbook" data-at="ex@さん">
+        <h4>Aさんの帳簿</h4>
+        <div class="ptab"><div class="h x">相手</div><div class="h dr">借方</div><div class="h cr">貸方</div>
+          <div class="nm">B商会</div><div class="v"></div><div class="v"><span data-at="book@左+0.6" data-anim="pop">50</span></div></div>
+      </div>
+    </div>
+    <div class="spread" data-at="spread@やがて">▼ 記録する対象が広がる</div>
+    <div class="books" data-k="keep@呼び名">
+      <div class="mini" data-at="spread@現金"><h4>現金</h4><div class="tacc"><div class="dr">借方</div><div class="cr">貸方</div><div class="body l"></div><div class="body r"></div></div></div>
+      <div class="mini" data-at="spread@商品"><h4>商品</h4><div class="tacc"><div class="dr">借方</div><div class="cr">貸方</div><div class="body l"></div><div class="body r"></div></div></div>
+      <div class="mini" data-at="spread@増減"><h4>…</h4><div class="tacc"><div class="dr">借方</div><div class="cr">貸方</div><div class="body l"></div><div class="body r"></div></div></div>
+    </div>
+    <div class="keep" data-at="keep@呼び名">左右の呼び名は、そのまま残った</div>
+  </section>
+
+  <!-- 5 年表 -->
+  <section class="scene" data-id="timeline">
+    <div class="tl">
+      <div class="tl-line" data-at="pacioli" data-anim="grow-x" data-dur="1.6"></div>
+      <div class="tl-item card" data-at="pacioli">
+        <div class="tl-head"><figure class="who"><img src="img/pacioli_real.png" alt=""><figcaption>パチョーリ 47歳ごろ</figcaption></figure>
+          <div><h3>1494年</h3><h4>イタリアで本に</h4></div></div>
+        <p>数学者ルカ・パチョーリが<br>著書『スムマ』で<br>ヴェネツィアの商人が使う<br><b>複式簿記</b>を紹介</p></div>
+      <div class="tl-item card" data-at="fukuzawa">
+        <span class="photo">写真は1891年ごろ</span>
+        <div class="tl-head"><figure class="who"><img src="img/fukuzawa_real.png" alt=""><figcaption>福澤諭吉 38歳</figcaption></figure>
+          <div><h3>1873〜74年</h3><h4>日本にも広まる</h4></div></div>
+        <p>福澤諭吉がアメリカの<br>簿記の教科書を翻訳し<br>『帳合之法』として刊行</p>
+        <p class="yomi">帳合之法＝ちょうあいのほう</p></div>
+      <div class="tl-item card" data-at="now@今">
+        <div class="tl-head"><figure class="who"><img class="icon" src="../../../shop.svg" alt=""><figcaption>今のお店</figcaption></figure>
+          <div><h3>現在</h3><h4>左右を指す言葉に</h4></div></div>
+        <p>お金の貸し借りがない取引にも<br>借方・貸方を使う</p></div>
+    </div>
+    <div class="def note" data-at="def"><div><strong>複式簿記とは</strong>一つの取引を<b>二つの面</b>から記録する方法</div>
+      <div class="tag"><span style="background:var(--dr-bg);color:var(--dr)">借方（左）</span><span style="background:var(--cr-bg);color:var(--cr)">貸方（右）</span></div></div>
+  </section>
+
+  <!-- 6 貸借対照表（資金を用意した直後） -->
+  <section class="scene" data-id="bs1">
+    <div class="bs">
+      <div class="bs-top"><h2 class="bs-title" data-at="def@貸借" data-anim="pop">貸借対照表<small>たいしゃくたいしょうひょう</small></h2></div>
+      <div class="bs-cols">
+        <div class="bs-col" data-at="intro">
+          <div class="bs-head"><b>借方（左）</b><span class="cap" data-at="left@使い道">資金の運用・使途（使い道）＝ 資産</span></div>
+          <div class="stack"><div class="seg cash" data-at="funds@二千" data-anim="grow-y" data-dur="0.8" data-k="@運用">現金<span>2,000万円</span></div></div>
+          <div class="bs-sum" data-at="funds@二千+0.5">合計 <b>2,000万円</b></div>
+          <div class="callout" data-at="@運用" data-anim="pop">現金のまま持つ<small>これも資金の使い道（運用）</small></div>
+        </div>
+        <div class="bs-col" data-at="intro+0.2">
+          <div class="bs-head"><b>貸方（右）</b><span class="cap" data-at="right@出どころ">資金の調達・源泉（出どころ）</span></div>
+          <div class="stack">
+            <div class="seg loan" style="flex-grow:800" data-at="funds@銀行" data-anim="grow-y" data-k="right@負債"><span>負債<small>借入金</small></span><span>800万円</span></div>
+            <div class="seg owner" style="flex-grow:1200" data-at="funds@店主" data-anim="grow-y" data-k="right@純資産"><span>純資産<small>店主の元手</small></span><span>1,200万円</span></div>
+          </div>
+          <div class="bs-sum" data-at="funds@二千+0.5">合計 <b>2,000万円</b></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7 貸借対照表（土地・建物・オーブンを買った後） -->
+  <section class="scene" data-id="bs2">
+    <div class="bs">
+      <div class="bs-top">
+        <h2 class="bs-title" data-out="eq@資産">貸借対照表<small>土地・建物・オーブンを買った後</small></h2>
+        <div class="eq" data-at="eq@資産" data-anim="pop"><span class="dr-t">資産</span> ＝ <span class="cr-t">負債 ＋ 純資産</span></div>
+      </div>
+      <div class="bs-cols">
+        <div class="bs-col">
+          <div class="bs-head"><b>借方（左）</b><span class="cap">資金の運用・使途（使い道）＝ 資産</span></div>
+          <div class="stack" id="buy">
+            <div class="seg land"><span>土地</span><span>800万円</span></div>
+            <div class="seg building"><span>建物</span><span>900万円</span></div>
+            <div class="seg oven"><span>備品（オーブン）</span><span>100万円</span></div>
+            <div class="seg cash" data-k="moved@二百"><span>現金</span><span class="v">2,000万円</span></div>
+          </div>
+          <div class="bs-sum" data-k="same@二千">合計 <b>2,000万円</b></div>
+          <div class="bracket" id="bracket" data-at="moved@千八百"><span>現金から<br>1,800万円</span><i></i></div>
+        </div>
+        <div class="bs-col">
+          <div class="bs-head"><b>貸方（右）</b><span class="cap">資金の調達・源泉（出どころ）</span></div>
+          <div class="stack">
+            <div class="seg loan" style="flex-grow:800"><span>負債<small>借入金</small></span><span>800万円</span></div>
+            <div class="seg owner" style="flex-grow:1200"><span>純資産<small>店主の元手</small></span><span>1,200万円</span></div>
+          </div>
+          <div class="bs-sum" data-k="same@二千">合計 <b>2,000万円</b></div>
+          <div class="stamp" data-at="same@右側" data-anim="pop">変わらない</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8 仕訳：起きた順に埋める。借入・返済は右（お金の出どころ）→左、オーブンは左（買った物）→右（払った現金） -->
+  <section class="scene" data-id="journal">
+    <div class="concepts">
+      <div class="concept" data-at="intro@貸借"><b>貸借対照表</b>ある時点の<em>残高</em></div>
+      <div class="concept" data-at="intro@しわけ"><b>仕訳</b>一つの取引で<em>何がいくら変わったか</em></div>
+    </div>
+    <div class="jr" data-at="intro.end" data-anim="fade">
+      <div class="h x">取引</div><div class="h dr">借方（左）<span class="role" data-at="lr@使い道" data-anim="pop">お金の使い道</span></div><div class="h cr">貸方（右）<span class="role" data-at="lr@出どころ" data-anim="pop">お金の出どころ</span></div>
+      <div class="t" data-at="borrow">借りる<small>銀行から800万円を借りて、<br>現金で持つ</small></div>
+      <div class="c" data-at="borrowL@現金" data-anim="right"><em class="ord">2</em><div><b>現金</b>800万円</div><small>資産が増えた</small></div>
+      <div class="c focus" data-at="borrow@出どころ" data-k="same@借りた"><em class="ord">1</em><i class="toL" data-at="borrowL@現金" data-anim="pop"><svg viewBox="0 0 20 20"><path d="M14 3 5 10l9 7z" fill="currentColor"/></svg></i><div><b>借入金</b>800万円</div><small>負債が増えた</small></div>
+      <div class="uses" data-at="borrowEx" data-anim="fade" data-out="oven">
+        <h5>もし使い道が違ったら</h5>
+        <p><span>現金のまま持つ</span><i>→</i><b>現金</b></p>
+        <p data-at="borrowEx@土地"><span>すぐに土地を買う</span><i>→</i><b>土地</b></p>
+        <p data-at="borrowEx@商品"><span>商品を仕入れる</span><i>→</i><b>仕入</b></p>
+      </div>
+      <div class="t" data-at="oven">買う<small>オーブンを買い、<br>現金100万円を払う</small></div>
+      <div class="c" data-at="oven@備品"><em class="ord">1</em><div><b>備品</b>100万円</div><small>資産が増えた</small></div>
+      <div class="c" data-at="ovenR@現金" data-anim="left"><em class="ord">2</em><i class="toL" data-at="ovenR@現金+0.35" data-anim="pop"><svg viewBox="0 0 20 20"><path d="M6 3l9 7-9 7z" fill="currentColor"/></svg></i><div><b>現金</b>100万円</div><small>資産が減った</small></div>
+      <div class="uses wide" data-at="ovenEx" data-anim="fade" data-out="repay">
+        <h5>もし払い方が違ったら</h5>
+        <div class="row"><p><span>手元の現金で払う</span><i>→</i><b>現金</b></p>
+          <p data-at="ovenEx@口座"><span>口座から払う</span><i>→</i><b>普通預金</b></p>
+          <p data-at="ovenEx@後で"><span>後で払う約束</span><i>→</i><b>未払金</b></p></div>
+      </div>
+      <div class="t" data-at="repay">返す<small>現金100万円を<br>借入金の返済に充てる</small></div>
+      <div class="c focus" data-at="repay@借入金が" data-anim="right" data-k="same@返した"><em class="ord">2</em><div><b>借入金</b>100万円</div><small>負債が減った</small></div>
+      <div class="c" data-at="repay@出どころ"><em class="ord">1</em><i class="toL" data-at="repay@借入金が" data-anim="pop"><svg viewBox="0 0 20 20"><path d="M14 3 5 10l9 7z" fill="currentColor"/></svg></i><div><b>現金</b>100万円</div><small>資産が減った</small></div>
+    </div>
+  </section>
+
+  <!-- 9 早見表 -->
+  <section class="scene" data-id="rule">
+    <div class="rule-wrap">
+      <div class="rt" data-at="intro" data-anim="fade">
+        <div class="h x">分類と例</div><div class="h dr">借方（左）</div><div class="h cr">貸方（右）</div>
+        <div class="rh" data-at="intro@五つ">資産<small>現金・備品</small></div>
+        <div class="v up" data-at="bs@資産"><span>増加</span></div><div class="v" data-at="bs@反対">減少</div>
+        <div class="rh" data-at="intro@五つ+0.15">負債<small>借入金</small></div>
+        <div class="v" data-at="bs@反対">減少</div><div class="v up" data-at="bs@負債"><span>増加</span></div>
+        <div class="rh" data-at="intro@五つ+0.3">純資産<small>資本金</small></div>
+        <div class="v" data-at="bs@反対">減少</div><div class="v up" data-at="bs@純資産"><span>増加</span></div>
+        <div class="rh" data-at="intro@五つ+0.45">収益<small>売上</small></div>
+        <div class="v" data-at="pl@収益+0.6">減少</div><div class="v up" data-at="pl@収益"><span>発生</span></div>
+        <div class="rh" data-at="intro@五つ+0.6">費用<small>仕入・給料</small></div>
+        <div class="v up" data-at="pl@費用"><span>発生</span></div><div class="v" data-at="pl@費用+0.6">減少</div>
+      </div>
+      <div class="side card" data-at="eq">
+        <div class="eq2" data-at="eq@資産"><span class="dr-t">資産</span> ＝ <span class="cr-t">負債 ＋ </span><span class="cr-t" data-k="eq@増やし">純資産</span></div>
+        <div class="eq2" data-at="eq@利益">利益 ＝ 収益 − 費用</div>
+        <p data-at="eq@増やし">利益が出ると、<b>純資産が増える</b></p>
+        <p data-at="why@売上"><b class="cr-t">売上（収益）</b>は利益を増やす<br>→ 純資産と同じ<b>右</b>へ</p>
+        <p data-at="why@費用"><b class="dr-t">仕入や給料（費用）</b>は利益を減らす<br>→ 反対の<b>左</b>へ</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10 まとめ -->
+  <section class="scene" data-id="summary">
+    <h2 class="sum-title" data-at="one" data-anim="fade">まとめ</h2>
+    <div class="sum-card card" data-at="one@かりかた"><span class="num">1</span>
+      <div><b>借方・貸方は、取引相手の立場から生まれた呼び名</b><p>今は帳簿の<span class="dr-t">左</span>と<span class="cr-t">右</span>を指す言葉</p></div></div>
+    <div class="sum-card card" data-at="two@科目"><span class="num">2</span>
+      <div><b>科目を5つに分類し、増えたか・減ったかを見る</b><p>それだけで、書く側（左か右か）が決まる</p></div></div>
+  </section>
+
+  <!-- 11 終わり -->
+  <section class="scene" data-id="end">
+    <div class="end-card" data-at="thanks" data-anim="fade">
+      <p class="end-sub">借方・貸方のしくみと歴史</p>
+      <h2 class="end-title">ご視聴ありがとうございました</h2>
+    </div>
+    <p class="credit"></p>
+  </section>
+
+  <div class="subtitle"></div>
+  <div class="progress"></div>
+</div>
+
+<script>
+// アプリの図解と同じ銀行のイラスト
+const BANK = `<svg viewBox="0 0 148 96" fill="none"><ellipse cx="74" cy="85" rx="65" ry="6" fill="#cbdbe7"/>
+  <g stroke="#294e61" stroke-width="2" stroke-linejoin="round"><path d="M24 34h100v46H24z" fill="#9dbfd3"/><path d="M63 51h22v29H63z" fill="#40768c"/>
+  <path d="M74 51v29M67 66h2m10 0h2" stroke="#fff"/><path d="M26 34h10v41H26zM44 34h10v41H44zM94 34h10v41H94zM112 34h10v41h-10z" fill="#fffdf4"/>
+  <path d="M20 75h108v5H20zM15 80h118v5H15zM18 30h112v7H18z" fill="#f0f5fa"/><path d="M12 30 74 5l62 25z" fill="#6097ae"/>
+  <circle cx="74" cy="21" r="9" fill="#ffcd6b"/><path d="m70 16 4 5 4-5m-4 5v6m-5-6h10m-10 3h10" stroke-width="1.4"/></g></svg>`;
+document.querySelectorAll('svg.bank').forEach(s => s.outerHTML = BANK);
+
+
+// 音声のクレジット
+document.querySelector('.credit').textContent = '音声：' + [...new Set(Object.values(TIMING.speakers).map(s => s.credit).filter(Boolean))].join('、');
+
+// 購入で左側の内訳が変わる動き。土地・建物・オーブンの順に現金から置き換わる。
+// 細い帯でも文字が読めるよう、現れた帯には最低限の高さ（46px）を確保する（そのぶん他の帯が少し縮む）。
+window.Ticks = {
+  bs2(t, cue) {
+    const { clamp, easeInOut } = Ease;
+    const p = (spec, d = .9) => easeInOut(clamp((t - cue(spec)) / d));
+    const pl = p('buy@土地'), pb = p('buy@建物'), po = p('buy@オーブン');
+    const land = 800 * pl, building = 900 * pb, oven = 100 * po;
+    const cash = 2000 - land - building - oven;
+    const [l, b, o, c] = document.querySelectorAll('#buy .seg');
+    for (const [el, v, q] of [[l, land, pl], [b, building, pb], [o, oven, po], [c, cash, 1]]) {
+      el.style.flexGrow = v;
+      el.style.minHeight = `${46 * q}px`;
+      el.style.borderBottomWidth = v > 1 ? '3px' : '0';
+    }
+    c.querySelector('.v').textContent = `${(Math.round(cash / 10) * 10).toLocaleString('ja-JP')}万円`;
+    // 括弧は土地〜備品の高さに合わせる
+    const br = document.getElementById('bracket'), st = document.getElementById('buy');
+    br.style.top = st.offsetTop + 'px';
+    br.style.height = (c.offsetTop - st.offsetTop) + 'px';
+  },
+};
+</script>
+<script src="../../lib/characters.js"></script>
+<script src="../../lib/engine.js"></script>
+</body>
+</html>

@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>サムネイル案：借方・貸方のしくみと歴史</title>
+<style>
+/* YouTube のサムネイル（1280×720）。tools/thumb.mjs が .thumb を1枚ずつ画像にする。 */
+:root { --navy: #183a5c; --dr: #15574f; --dr-bg: #def0e9; --dr-acc: #13816c; --cr: #254773; --cr-bg: #e5edfb; --cr-acc: #406ab7;
+  --orange: #e0912a; --red: #d6452f; --cream: #fbf7ee; }
+body { margin: 0; padding: 20px; background: #888; display: flex; flex-direction: column; gap: 20px; }
+.thumb { position: relative; width: 1280px; height: 720px; overflow: hidden; font-family: "Noto Sans JP Black", "Noto Sans JP", sans-serif;
+  color: var(--navy); background: var(--cream); line-height: 1.1; white-space: nowrap; }
+.badge { position: absolute; left: 44px; top: 38px; background: var(--navy); color: #fff; font-size: 36px; padding: 8px 26px 10px; border-radius: 99px; letter-spacing: .04em; }
+.badge b { color: #ffd27a; }
+.band { position: absolute; left: 0; right: 0; bottom: 0; height: 128px; background: var(--navy); color: #fff; font-size: 58px;
+  display: flex; align-items: center; justify-content: center; letter-spacing: .02em; }
+.band em { font-style: normal; color: #ffd27a; }
+.q { color: var(--red); }
+.kashi { display: inline-block; background: var(--cr-acc); color: #fff; border-radius: 28px; padding: 0 28px 14px; }
+
+/* A 疑問型 */
+#a .l1 { position: absolute; left: 60px; top: 150px; font-size: 104px; }
+#a .l2 { position: absolute; left: 52px; top: 290px; font-size: 220px; letter-spacing: -.02em; }
+#a .ta { position: absolute; right: 56px; top: 290px; width: 400px; border-radius: 26px; overflow: hidden; background: #fff;
+  box-shadow: 0 12px 30px rgba(30, 50, 60, .18); display: grid; grid-template-columns: 1fr 1fr; }
+#a .ta div { font-size: 58px; text-align: center; padding: 18px 0; }
+#a .ta .h1 { background: var(--dr-bg); color: var(--dr); } #a .ta .h2 { background: var(--cr-bg); color: var(--cr); }
+#a .ta .c1 { height: 170px; padding: 0 !important; border-right: 3px solid #e3e8ea; }
+#a .ta .c2 { height: 170px; padding: 0 !important; background: #ffe7a8; display: flex; align-items: center; justify-content: center; font-size: 52px; line-height: 1.25; }
+
+/* B 歴史型 */
+#b { background: radial-gradient(circle at 25% 45%, #2a5a86, #12304d 70%); color: #fff; }
+#b .badge { background: #ffd27a; color: var(--navy); } #b .badge b { color: var(--red); }
+#b .face { position: absolute; left: 70px; top: 140px; width: 430px; height: 430px; border-radius: 50%; overflow: hidden;
+  border: 10px solid #f3e2b8; box-shadow: 0 16px 40px rgba(0,0,0,.35); }
+#b .face img { width: 100%; height: 100%; object-fit: cover; }
+#b .year { position: absolute; left: 150px; top: 540px; background: #fff; color: var(--navy); font-size: 46px; padding: 6px 30px 10px; border-radius: 99px; }
+#b .t1 { position: absolute; left: 562px; top: 160px; font-size: 56px; color: #ffd27a; }
+#b .t2 { position: absolute; left: 548px; top: 250px; font-size: 132px; letter-spacing: -.03em; }
+#b .t2 .k1 { color: #8fe0c8; } #b .t2 .k2 { color: #a9c6ff; }
+#b .t3 { position: absolute; left: 556px; top: 420px; font-size: 160px; }
+#b .t3 small { font-size: 96px; }
+
+/* C 疑問＋歴史 */
+#c .l1 { position: absolute; left: 60px; top: 150px; font-size: 90px; }
+#c .l2 { position: absolute; left: 52px; top: 285px; font-size: 200px; letter-spacing: -.02em; }
+#c .face { position: absolute; right: 70px; top: 120px; width: 360px; height: 360px; border-radius: 50%; overflow: hidden;
+  border: 10px solid #fff; box-shadow: 0 0 0 5px #dccfb2, 0 14px 34px rgba(60, 50, 30, .25); }
+#c .face img { width: 100%; height: 100%; object-fit: cover; }
+#c .ans { position: absolute; right: 40px; top: 508px; width: 420px; text-align: center; font-size: 50px; color: var(--navy); }
+#c .ans em { font-style: normal; color: var(--red); }
+
+/* D 疑問＋歴史＋仕訳＋先生役の四国めたん */
+.dd .l1 { position: absolute; left: 60px; top: 118px; font-size: 78px; }
+.dd .l2 { position: absolute; left: 52px; top: 210px; font-size: 160px; letter-spacing: -.02em; }
+.dd .face { position: absolute; left: 590px; top: 222px; width: 176px; height: 176px; border-radius: 50%; overflow: hidden;
+  border: 8px solid #fff; box-shadow: 0 0 0 4px #dccfb2, 0 10px 24px rgba(60, 50, 30, .25); }
+.dd .face img { width: 100%; height: 100%; object-fit: cover; }
+.dd .ans { position: absolute; left: 528px; top: 406px; width: 300px; text-align: center; font-size: 36px; }
+.dd .ans em { font-style: normal; color: var(--red); }
+.dd .jr { position: absolute; left: 56px; top: 462px; display: grid; grid-template-columns: 128px 1fr 1fr; width: 800px;
+  background: #fff; border-radius: 22px; overflow: hidden; box-shadow: 0 10px 26px rgba(30, 50, 60, .16); }
+.dd .jr > div { display: flex; align-items: center; justify-content: center; }
+.dd .jr .tag { grid-row: span 2; background: var(--orange); color: #fff; font-size: 44px; }
+.dd .jr .h1 { background: var(--dr-bg); color: var(--dr); font-size: 30px; padding: 4px 0; }
+.dd .jr .h2 { background: var(--cr-bg); color: var(--cr); font-size: 30px; padding: 4px 0; }
+.dd .jr .v { font-size: 42px; padding: 6px 0 10px; gap: 14px; }
+.dd .jr .v + .v { border-left: 3px solid #e3e8ea; }
+.dd .jr .v small { font-size: 34px; }
+.dd .band { justify-content: flex-start; padding-left: 60px; }
+#d .metan { position: absolute; right: 18px; bottom: 8px; height: 600px; z-index: 3; filter: drop-shadow(0 6px 10px rgba(0,0,0,.18)); }
+.dd .bust { position: absolute; right: -6px; bottom: 0; height: 540px; z-index: 3; filter: drop-shadow(0 6px 10px rgba(0,0,0,.18)); }
+/* D3〜D5：めたん60%。左に問いと仕訳、「？」の右にパチョーリ、右の列にめたん（帯の上に立つ）と吹き出し */
+.d60 .l1 { top: 112px; font-size: 86px; }
+.d60 .l2 { top: 231px; font-size: 168px; }
+.d60 .kashi { padding-bottom: 18px; }
+.d60 .face { left: 668px; top: 226px; width: 196px; height: 196px; }
+.d60 .ans { left: auto; right: 40px; top: 150px; width: auto; padding: 12px 30px 16px; background: #fff; border-radius: 26px;
+  font-size: 44px; box-shadow: 0 8px 22px rgba(30, 50, 60, .16); }
+.d60 .ans::after { content: ""; position: absolute; left: 62%; bottom: -26px; border: 16px solid transparent; border-top: 22px solid #fff; border-bottom: 0;
+  filter: drop-shadow(0 4px 3px rgba(30, 50, 60, .08)); }
+.d60 .bust { height: 324px; right: 6px; bottom: 128px; z-index: 1; }
+.d60 .band { justify-content: center; padding-left: 0; z-index: 2; }
+/* D9：手作りサムネ風。ぼかし影をやめて輪郭とずらし影にし、文字に白フチ、背景は帳簿の罫線 */
+.hand { background: repeating-linear-gradient(180deg, transparent 0 46px, rgba(64, 106, 183, .13) 46px 48px), var(--cream); }
+.hand .badge { box-shadow: 4px 4px 0 var(--orange); }
+.hand .l1 { -webkit-text-stroke: 16px #fff; paint-order: stroke fill; }
+.hand .kashi { transform: rotate(-3deg); box-shadow: 8px 8px 0 var(--navy); }
+.hand .l2 .q { display: inline-block; transform: rotate(12deg) translate(6px, -6px); -webkit-text-stroke: 16px #fff; paint-order: stroke fill; }
+.hand .face { box-shadow: 0 0 0 5px var(--navy), 7px 7px 0 5px var(--navy); }
+.hand .jr { border: 4px solid var(--navy); box-shadow: 7px 7px 0 var(--navy); }
+.hand .ans { border: 4px solid var(--navy); box-shadow: 5px 5px 0 var(--navy); transform: rotate(2deg); }
+.hand .ans::after { left: 62%; bottom: -16px; width: 24px; height: 24px; background: #fff; border: 0; border-right: 4px solid var(--navy);
+  border-bottom: 4px solid var(--navy); transform: rotate(45deg); filter: none; }
+.hand .bust { filter: drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff) drop-shadow(0 -3px 0 #fff) drop-shadow(0 3px 0 #fff); }
+.hand .face { top: 214px; }
+.hand .who { position: absolute; left: 774px; top: 398px; transform: translateX(-50%) rotate(-2deg); z-index: 2;
+  background: var(--navy); color: #fff; font-size: 28px; padding: 4px 20px 7px; border-radius: 99px; box-shadow: 3px 3px 0 var(--orange); }
+
+/* 案2・案3：案1と同じ手作り風。めたん60%で帯の上に立ち、白フチ */
+.outline { filter: drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff) drop-shadow(0 -3px 0 #fff) drop-shadow(0 3px 0 #fff); }
+#t2 .bust, #t3 .bust { position: absolute; right: 6px; bottom: 128px; height: 324px; z-index: 1; }
+#t2 .band, #t3 .band { z-index: 2; }
+
+/* 案2 歴史で引く：文字は傾けず箱に入れる。1494 イタリア → 1873 日本 → 今の仕訳 を年表で見せる */
+#t2 { background: radial-gradient(circle at 30% 40%, #2a5a86, #12304d 75%); color: #fff; }
+#t2 .badge { background: #ffd27a; color: var(--navy); box-shadow: 4px 4px 0 var(--orange); } #t2 .badge b { color: var(--red); }
+#t2 .q1 { position: absolute; left: 60px; top: 108px; font-size: 60px; text-shadow: 4px 4px 0 #0b2238; } #t2 .q1 em { font-style: normal; color: #ffd27a; }
+#t2 .hd { position: absolute; left: 52px; top: 182px; font-size: 92px; display: flex; align-items: center; gap: 10px; }
+#t2 .hd .bx { color: #fff; border-radius: 22px; padding: 0 22px 10px; box-shadow: 7px 7px 0 #0b2238; }
+#t2 .hd .k1 { background: var(--dr-acc); } #t2 .hd .k2 { background: var(--cr-acc); }
+#t2 .hd .dot { margin: 0 -14px; }
+#t2 .hd .qm { margin-left: -14px; font-size: 110px; color: #ffd27a; text-shadow: 5px 5px 0 #0b2238; }
+#t2 .tl { position: absolute; left: 56px; top: 322px; width: 860px; display: flex; justify-content: space-between; }
+#t2 .node { position: relative; width: 186px; text-align: center; }
+#t2 .node .c { margin: 0 auto; width: 150px; height: 150px; border-radius: 50%; overflow: hidden; border: 8px solid #f3e2b8; background: var(--cream);
+  box-shadow: 6px 6px 0 #0b2238; }
+#t2 .node .c img { width: 100%; height: 100%; object-fit: cover; }
+#t2 .node .yr { position: relative; display: inline-block; margin-top: -24px; background: #ffd27a; color: var(--navy); font-size: 30px;
+  padding: 2px 16px 6px; white-space: nowrap; border-radius: 99px; box-shadow: 3px 3px 0 var(--orange); }
+#t2 .node .nm .age { margin: 0 0 0 2px; color: #fff; }
+#t2 .node { width: 240px; } #t2 .node .nm { font-size: 30px; margin-top: 6px; } #t2 .node .nm small { font-size: 24px; color: #cfe0f2; margin-right: 6px; }
+#t2 .arrow { position: absolute; top: 64px; width: 92px; height: 24px; }
+#t2 .arrow::before { content: ""; position: absolute; left: 0; right: 20px; top: 8px; height: 8px; background: #ffd27a; border-radius: 4px; }
+#t2 .arrow::after { content: ""; position: absolute; right: 0; top: -4px; border: 16px solid transparent; border-left: 24px solid #ffd27a; border-right: 0; }
+#t2 .a1 { left: 228px; } #t2 .a2 { left: 540px; }
+#t2 .mini { width: 100%; height: 100%; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 66px 1fr; padding: 0 8px 30px; box-sizing: border-box; color: var(--navy); }
+#t2 .mini b { display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; font-size: 24px; border-bottom: 5px solid var(--navy); }
+#t2 .mini b:first-child { color: var(--dr); } #t2 .mini b:nth-child(2) { color: var(--cr); }
+#t2 .mini i { border-right: 5px solid var(--navy); }
+#t2 .ans { position: absolute; right: 40px; top: 126px; background: #fff; color: var(--navy); padding: 12px 30px 16px; border-radius: 26px; font-size: 42px;
+  border: 4px solid #0b2238; box-shadow: 5px 5px 0 #0b2238; transform: rotate(2deg); }
+#t2 .ans::after { content: ""; position: absolute; left: 62%; bottom: -16px; width: 24px; height: 24px; background: #fff;
+  border-right: 4px solid #0b2238; border-bottom: 4px solid #0b2238; transform: rotate(45deg); }
+#t2 .band { background: var(--cream); color: var(--navy); } #t2 .band em { color: var(--red); }
+
+/* 案3 実用で引く：文字は傾けず箱に入れる。帳簿に描く T字で 借方＝使い道／貸方＝出どころ */
+#t3 .h1 { position: absolute; left: 60px; top: 112px; font-size: 84px; -webkit-text-stroke: 16px #fff; paint-order: stroke fill; }
+#t3 .h2 { position: absolute; left: 52px; top: 222px; font-size: 118px; letter-spacing: -.02em; }
+#t3 .h2 span { display: inline-block; background: var(--red); color: #fff; border-radius: 26px; padding: 0 28px 14px; box-shadow: 8px 8px 0 var(--navy); }
+#t3 .ta { position: absolute; left: 60px; top: 402px; width: 820px; display: grid; grid-template-columns: 1fr 1fr; }
+#t3 .ta > div { text-align: center; }
+#t3 .ta .th { font-size: 40px; padding-bottom: 6px; border-bottom: 7px solid var(--navy); }
+#t3 .ta .th small { font-size: 28px; }
+#t3 .ta .td:nth-child(3) { border-right: 7px solid var(--navy); }
+#t3 .ta .dr { color: var(--dr); } #t3 .ta .cr { color: var(--cr); }
+#t3 .ta .td { font-size: 50px; padding: 14px 0 26px; }
+#t3 .ta .td b { color: var(--dr-acc); } #t3 .ta .td + .td b { color: var(--cr-acc); }
+#t3 .ans { position: absolute; right: 40px; top: 150px; background: #fff; padding: 12px 30px 16px; border-radius: 26px; font-size: 42px; }
+#t3 .ans::after { content: ""; position: absolute; }
+#t1 .ans { top: 104px; line-height: 1.18; padding: 12px 30px 18px; }
+</style>
+</head>
+<body>
+
+<!-- A 疑問型：つまずきをそのまま問いにする -->
+<div class="thumb" id="a">
+  <div class="badge">簿記入門 <b>#1</b></div>
+  <div class="l1">お金を借りたのに</div>
+  <div class="l2"><span class="kashi">貸方</span><span class="q">？</span></div>
+  <div class="ta"><div class="h1">借方</div><div class="h2">貸方</div><div class="c1"></div><div class="c2">借りた<br>お金</div></div>
+  <div class="band">由来がわかれば、<em>仕訳</em>がわかる</div>
+</div>
+
+<!-- B 歴史型：人物と「正体」で引く -->
+<div class="thumb" id="b">
+  <div class="badge">簿記入門 <b>#1</b></div>
+  <div class="face"><img src="img/pacioli.png" alt=""></div>
+  <div class="year">1494年</div>
+  <div class="t1">ルーツは1494年のイタリア</div>
+  <div class="t2"><span class="k1">借方</span>・<span class="k2">貸方</span></div>
+  <div class="t3"><small>の</small>正体</div>
+</div>
+
+<!-- C 疑問＋歴史：問いと、答えのありかを示す人物 -->
+<div class="thumb" id="c">
+  <div class="badge">簿記入門 <b>#1</b></div>
+  <div class="l1">お金を借りたのに</div>
+  <div class="l2"><span class="kashi">貸方</span><span class="q">？</span></div>
+  <div class="face"><img src="img/pacioli.png" alt=""></div>
+  <div class="ans">ルーツは<em>1494年</em></div>
+  <div class="band">由来がわかれば、<em>仕訳</em>がわかる</div>
+</div>
+
+<!-- D 疑問＋歴史＋仕訳：仕訳の形を見せ、先生役が指す -->
+<div class="thumb dd" id="d">
+  <div class="badge">簿記入門 <b>#1</b></div>
+  <div class="l1">お金を借りたのに</div>
+  <div class="l2"><span class="kashi">貸方</span><span class="q">？</span></div>
+  <div class="face"><img src="img/pacioli.png" alt=""></div>
+  <div class="ans">ルーツは<em>1494年</em></div>
+  <div class="jr"><div class="tag">仕訳</div><div class="h1">借方</div><div class="h2">貸方</div>
+    <div class="v">現金<small>800万円</small></div><div class="v">借入金<small>800万円</small></div></div>
+  <img class="metan" src="img/metan_teacher_trim.png" alt="">
+  <div class="band">由来がわかれば、<em>仕訳</em>がわかる</div>
+</div>
+
+<!-- D3 めたんバストアップ b：ぱっつん＋短い縦ロール＋ハートのピン -->
+<div class="thumb dd d60" id="d3">
+  <div class="badge">簿記入門 <b>#1</b></div>
+  <div class="l1">お金を借りたのに</div>
+  <div class="l2"><span class="kashi">貸方</span><span class="q">？</span></div>
+  <div class="face"><img src="img/pacioli.png" alt=""></div>
+  <div class="ans">ルーツは<em>1494年</em></div>
+  <div class="jr"><div class="tag">仕訳</div><div class="h1">借方</div><div class="h2">貸方</div>
+    <div class="v">現金<small>800万円</small></div><div class="v">借入金<small>800万円</small></div></div>
+  <img class="bust" src="img/metan_bust_b.png" alt="">
+  <div class="band">由来がわかれば、<em>仕訳</em>がわかる</div>
+</div>
+
+<!-- D4 めたん60%・AIっぽさを抑えた e：細線のアニメ塗り -->
+<div class="thumb dd d60" id="d4">
+  <div class="badge">簿記入門 <b>#1</b></div>
+  <div class="l1">お金を借りたのに</div>
+  <div class="l2"><span class="kashi">貸方</span><span class="q">？</span></div>
+  <div class="face"><img src="img/pacioli.png" alt=""></div>
+  <div class="ans">ルーツは<em>1494年</em></div>
+  <div class="jr"><div class="tag">仕訳</div><div class="h1">借方</div><div class="h2">貸方</div>
+    <div class="v">現金<small>800万円</small></div><div class="v">借入金<small>800万円</small></div></div>
+  <img class="bust" src="img/metan_flat_e.png" alt="">
+  <div class="band">由来がわかれば、<em>仕訳</em>がわかる</div>
+</div>
+
+<!-- D5 めたん60%・AIっぽさを抑えた f：シンプルなマスコット風 -->
+<div class="thumb dd d60" id="d5">
+  <div class="badge">簿記入門 <b>#1</b></div>
+  <div class="l1">お金を借りたのに</div>
+  <div class="l2"><span class="kashi">貸方</span><span class="q">？</span></div>
+  <div class="face"><img src="img/pacioli.png" alt=""></div>
+  <div class="ans">ルーツは<em>1494年</em></div>
+  <div class="jr"><div class="tag">仕訳</div><div class="h1">借方</div><div class="h2">貸方</div>
+    <div class="v">現金<small>800万円</small></div><div class="v">借入金<small>800万円</small></div></div>
+  <img class="bust" src="img/metan_flat_f.png" alt="">
+  <div class="band">由来がわかれば、<em>仕訳</em>がわかる</div>
+</div>
+
+<!-- D6 ブラウス版 e：細線のアニメ塗り -->
+<div class="thumb dd d60" id="d6">
+  <div class="badge">簿記入門 <b>#1</b></div>
+  <div class="l1">お金を借りたのに</div>
+  <div class="l2"><span class="kashi">貸方</span><span class="q">？</span></div>
+  <div class="face"><img src="img/pacioli.png" alt=""></div>
+  <div class="ans">ルーツは<em>1494年</em></div>
+  <div class="jr"><div class="tag">仕訳</div><div class="h1">借方</div><div class="h2">貸方</div>
+    <div class="v">現金<small>800万円</small></div><div class="v">借入金<small>800万円</small></div></div>
+  <img class="bust" src="img/metan_blouse_e.png" alt="">
+  <div class="band">由来がわかれば、<em>仕訳</em>がわかる</div>
+</div>
+
+<!-- D7 ブラウス版 f：シンプルなマスコット風 -->
+<div class="thumb dd d60" id="d7">
+  <div class="badge">簿記入門 <b>#1</b></div>
+  <div class="l1">お金を借りたのに</div>
+  <div class="l2"><span class="kashi">貸方</span><span class="q">？</span></div>
+  <div class="face"><img src="img/pacioli.png" alt=""></div>
+  <div class="ans">ルーツは<em>1494年</em></div>
+  <div class="jr"><div class="tag">仕訳</div><div class="h1">借方</div><div class="h2">貸方</div>
+    <div class="v">現金<small>800万円</small></div><div class="v">借入金<small>800万円</small></div></div>
+  <img class="bust" src="img/metan_blouse_f.png" alt="">
+  <div class="band">由来がわかれば、<em>仕訳</em>がわかる</div>
+</div>
+
+<!-- D8 ブラウス版 e＋パチョーリは本物の肖像画（伝ヤコポ・デ・バルバリ、1495年、パブリックドメイン） -->
+<div class="thumb dd d60" id="d8">
+  <div class="badge">簿記入門 <b>#1</b></div>
+  <div class="l1">お金を借りたのに</div>
+  <div class="l2"><span class="kashi">貸方</span><span class="q">？</span></div>
+  <div class="face"><img src="img/pacioli_real.png" alt=""></div>
+  <div class="ans">ルーツは<em>1494年</em></div>
+  <div class="jr"><div class="tag">仕訳</div><div class="h1">借方</div><div class="h2">貸方</div>
+    <div class="v">現金<small>800万円</small></div><div class="v">借入金<small>800万円</small></div></div>
+  <img class="bust" src="img/metan_blouse_e.png" alt="">
+  <div class="band">由来がわかれば、<em>仕訳</em>がわかる</div>
+</div>
+
+<!-- T1 採用・案1 疑問で引く（旧 d9）：ブラウス版 e・手作りサムネ風（影・縁取り・背景）、パチョーリに名札 -->
+<div class="thumb dd d60 hand" id="t1">
+  <div class="badge">簿記入門 <b>#1</b></div>
+  <div class="l1">お金を借りたのに</div>
+  <div class="l2"><span class="kashi">貸方</span><span class="q">？</span></div>
+  <div class="face"><img src="img/pacioli_real.png" alt=""></div>
+  <div class="who">簿記の父 パチョーリ</div>
+  <div class="ans">ルーツは<br><em>中世イタリア</em></div>
+  <div class="jr"><div class="tag">仕訳</div><div class="h1">借方</div><div class="h2">貸方</div>
+    <div class="v">現金<small>800万円</small></div><div class="v">借入金<small>800万円</small></div></div>
+  <img class="bust" src="img/metan_blouse_e.png" alt="">
+  <div class="band"><em>丸暗記しない</em>仕訳のキホン</div>
+</div>
+
+
+<!-- T2 案2 歴史で引く：「そもそも なぜ 借方・貸方？」の問いと、1494 イタリア → 1873 日本（福澤諭吉 38歳）→ 現代の仕訳 の年表 -->
+<div class="thumb" id="t2">
+  <div class="badge">簿記入門 <b>#1</b></div>
+  <div class="q1">そもそも<em>なぜ</em></div>
+  <div class="hd"><span class="bx k1">借方</span><span class="dot">・</span><span class="bx k2">貸方</span><span class="qm">？</span></div>
+  <div class="tl">
+    <div class="node"><div class="c"><img src="img/pacioli_real.png" alt=""></div><span class="yr">1494年 イタリア</span><div class="nm"><small>簿記の父</small>パチョーリ</div></div>
+    <div class="node"><div class="c"><img src="img/fukuzawa_real.png" alt=""></div><span class="yr">1873年 日本</span><div class="nm">福澤諭吉<small class="age">（38歳）</small></div></div>
+    <div class="node"><div class="c"><div class="mini"><b>借方</b><b>貸方</b><i></i><span></span></div></div><span class="yr">今</span><div class="nm">現代の仕訳</div></div>
+    <span class="arrow a1"></span><span class="arrow a2"></span>
+  </div>
+  <div class="ans">答えは歴史に！</div>
+  <img class="bust outline" src="img/metan_blouse_e.png" alt="">
+  <div class="band"><em>丸暗記しない</em>仕訳のキホン</div>
+</div>
+
+<!-- T3 案3 実用で引く：仕訳の左右、もう迷わない -->
+<div class="thumb hand" id="t3">
+  <div class="badge">簿記入門 <b>#1</b></div>
+  <div class="h1">仕訳の左右、</div>
+  <div class="h2"><span>もう迷わない</span></div>
+  <div class="ta"><div class="th dr">借方<small>（左）</small></div><div class="th cr">貸方<small>（右）</small></div>
+    <div class="td">お金の<b>使い道</b></div><div class="td">お金の<b>出どころ</b></div></div>
+  <div class="ans">理由から覚えよう</div>
+  <img class="bust" src="img/metan_blouse_e.png" alt="">
+  <div class="band"><em>丸暗記しない</em>仕訳のキホン</div>
+</div>
+
+</body>
+</html>

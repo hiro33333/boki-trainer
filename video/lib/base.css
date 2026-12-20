@@ -1,0 +1,72 @@
+/* 動画の共通スタイル。1920×1080 固定。色はアプリ（css/sides-guide.css）に合わせる。 */
+:root {
+  --text: #1f2933; --muted: #5d6b79; --line: #dde3ea;
+  --dr: #15574f; --dr-bg: #def0e9; --dr-strong: #13816c;   /* 借方（左） */
+  --cr: #254773; --cr-bg: #e5edfb; --cr-strong: #406ab7;   /* 貸方（右） */
+  --mark: #a52e1e; --mark-bg: #fff6ee;
+  --note: #704009; --note-bg: #fff8e6; --gold: #f2b33d;
+  --primary: #1f5fa8;
+  --font: "BIZ UDPGothic", "BIZ UDゴシック", "Yu Gothic UI", "Meiryo", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; }
+body { font-family: var(--font); color: var(--text); background: #f6f4ee; font-size: 34px; line-height: 1.5;
+  font-feature-settings: "palt"; -webkit-font-smoothing: antialiased; word-break: auto-phrase; }
+.stage { position: relative; width: 1920px; height: 1080px; overflow: hidden;
+  background: radial-gradient(1400px 800px at 70% 20%, #ffffff 0%, #f6f4ee 70%); }
+
+/* 画面の枠：左上に章、右上にブランド、下に字幕と進行バー */
+.chapter { position: absolute; left: 72px; top: 42px; padding: 8px 22px; border-radius: 999px;
+  background: var(--primary); color: #fff; font-size: 26px; font-weight: 700; letter-spacing: .06em; z-index: 5; }
+.brand { position: absolute; right: 72px; top: 46px; font-size: 24px; color: var(--muted); letter-spacing: .08em; z-index: 5; }
+.brand b { color: var(--primary); }
+.subtitle { position: absolute; left: 50%; bottom: 46px; translate: -50% 0; max-width: 1640px; width: max-content;
+  padding: 14px 40px 16px; border-radius: 16px; background: rgba(22, 38, 50, .86); color: #fff;
+  font-size: 42px; line-height: 1.45; font-weight: 700; text-align: center; letter-spacing: .02em;
+  word-break: auto-phrase; text-wrap: balance; z-index: 10; }
+.progress { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; background: #e5e2d8; z-index: 11; }
+.progress i { position: absolute; top: 0; bottom: 0; border-right: 4px solid #f6f4ee; }
+.progress b { position: absolute; left: 0; top: 0; bottom: 0; background: var(--primary); }
+
+/* 対話形式：左下に先生、右下に生徒。字幕には話す人の名前を付ける */
+.avatar { position: absolute; bottom: 14px; width: 220px; height: 250px; z-index: 9; }
+.avatar[data-s="T"] { left: 40px; } .avatar[data-s="S"] { right: 40px; }
+.avatar svg { width: 100%; height: 100%; display: block; }
+.avatar:not(.speaking) svg { filter: saturate(.7) brightness(.96); }
+.avatar.speaking svg { translate: 0 -6px; }
+.avatar .tag { position: absolute; left: 50%; bottom: 4px; translate: -50% 0; padding: 2px 18px; border-radius: 999px;
+  background: #fff; border: 3px solid currentColor; font-size: 24px; font-weight: 700; white-space: nowrap; }
+.avatar[data-s="T"] .tag { color: #247268; } .avatar[data-s="S"] .tag { color: #cf6c0c; }
+.avatar .eyes-closed, .avatar .m-half, .avatar .m-open { display: none; }
+.avatar[data-blink="1"] .eyes-open { display: none; } .avatar[data-blink="1"] .eyes-closed { display: inline; }
+.avatar[data-mouth="half"] .m-closed, .avatar[data-mouth="open"] .m-closed { display: none; }
+.avatar[data-mouth="half"] .m-half, .avatar[data-mouth="open"] .m-open { display: inline; }
+.mode-dialogue .subtitle { max-width: 1300px; }
+.mode-dialogue .subtitle::before { content: attr(data-name); display: block; text-align: left; font-size: 24px;
+  letter-spacing: .1em; margin: -2px 0 2px; }
+.mode-dialogue .subtitle[data-s="T"] { box-shadow: inset 10px 0 0 #3bb3a3; } .mode-dialogue .subtitle[data-s="T"]::before { color: #8fe0d4; }
+.mode-dialogue .subtitle[data-s="S"] { box-shadow: inset -10px 0 0 #f39a3d; } .mode-dialogue .subtitle[data-s="S"]::before { color: #ffc58a; }
+
+/* 場面：見出しと字幕の間（y=130〜870）に描く */
+.scene { position: absolute; left: 110px; right: 110px; top: 130px; height: 730px; display: flex;
+  flex-direction: column; align-items: center; justify-content: center; }
+
+/* よく使う部品 */
+.card { background: #fff; border-radius: 26px; box-shadow: 0 10px 34px rgba(30, 50, 60, .12); border: 1px solid #e6e2d6; }
+.note { background: var(--note-bg); color: var(--note); border-radius: 20px; padding: 22px 34px; border: 2px solid #f1dfb5; }
+.note strong { display: block; font-size: .8em; letter-spacing: .08em; }
+.dr-t { color: var(--dr-strong); } .cr-t { color: var(--cr-strong); }
+.hl { background: linear-gradient(transparent 58%, rgba(242, 179, 61, calc(var(--k, 0) * .55)) 58%); }
+
+/* T字の勘定（左＝借方、右＝貸方） */
+.tacc { display: grid; grid-template-columns: 1fr 1fr; border-radius: 18px; overflow: hidden; background: #fff;
+  border: 2px solid #cfd8d6; }
+.tacc > .dr, .tacc > .cr { text-align: center; padding: 14px 10px; font-weight: 700; }
+.tacc > .dr { background: var(--dr-bg); color: var(--dr); }
+.tacc > .cr { background: var(--cr-bg); color: var(--cr); border-left: 2px solid #cfd8d6; }
+.tacc > .dr small, .tacc > .cr small { display: block; font-size: .55em; font-weight: 400; opacity: .85; }
+.tacc > .body { min-height: 120px; display: flex; align-items: center; justify-content: center; border-top: 2px solid #cfd8d6; }
+.tacc > .body.r { border-left: 2px solid #cfd8d6; }
+.mark { color: var(--mark); background: var(--mark-bg); box-shadow: inset 0 0 0 3px #c34530; border-radius: 14px;
+  padding: 8px 22px; font-weight: 700; }
+.dash { color: #b5bec7; }
