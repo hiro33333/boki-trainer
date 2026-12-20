@@ -1,0 +1,15 @@
+/* 利用規約・プライバシーポリシーなど、読むためのページ */
+a.logo {text-decoration:none}
+.doc {max-width:760px;padding-top:26px;padding-bottom:8px;line-height:1.9}
+.doc h1 {font-size:24px;margin:0 0 6px}
+.doc .dated {color:var(--muted);font-size:13px;margin:0 0 24px}
+.doc section {background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px 22px;margin-bottom:14px}
+.doc h2 {font-size:17px;margin:0 0 8px;color:var(--primary-d)}
+.doc p, .doc ul {margin:0 0 8px}
+.doc p:last-child, .doc ul:last-child {margin-bottom:0}
+.doc ul {padding-left:1.3em}
+.doc a {color:var(--primary)}
+.doc .back-home {display:inline-block;margin:10px 0 0}
+@media (max-width:640px) {
+  .doc section {padding:14px 16px}
+}

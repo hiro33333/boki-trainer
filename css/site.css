@@ -1,0 +1,18 @@
+/* サイト全体の補足：フッター、ホーム画面への追加の案内、記録のバックアップ */
+.site-footer {line-height:1.7}
+.site-footer p {margin:0 0 6px}
+.footer-links {display:flex;justify-content:center;flex-wrap:wrap;gap:4px 18px;margin-top:10px}
+.footer-links a {color:var(--muted);font-weight:600;text-decoration:none;padding:4px 0}
+.footer-links a:hover {text-decoration:underline}
+
+.install-card {display:flex;gap:12px;align-items:flex-start;justify-content:space-between;background:#fffaf0;border:1px solid #f0dcb4;border-radius:var(--radius);padding:18px 22px;margin:0 0 22px}
+.install-card h2 {font-size:17px!important;margin:0 0 6px!important}
+.install-card p {margin:0 0 10px;font-size:14px;line-height:1.75;color:#4d4a3f}
+.install-card ol {margin:0;padding-left:1.4em;font-size:14px;line-height:1.75}
+.install-card .link {flex-shrink:0;padding:4px 6px}
+
+.backup .btn-row {justify-content:flex-start;margin-top:12px}
+
+@media (max-width:640px) {
+  .install-card {padding:14px 16px;margin-bottom:16px}
+}

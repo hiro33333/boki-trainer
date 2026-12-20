@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "簿記トレーナー",
+  "short_name": "簿記トレーナー",
+  "description": "日商簿記3級・2級の仕訳や決算の問題を、レッスンと解説つきで練習できる学習アプリです。",
+  "lang": "ja",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f7f6",
+  "theme_color": "#135c58",
+  "categories": ["education"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

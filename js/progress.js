@@ -9,8 +9,14 @@ function createProgressView(legacy, data) {
   const common = QUESTIONS.filter(q => /^[23]-s?\d{2}$/.test(q.id));
   let enabled = true, failed = false, signature;
   let peer = {}, lessons = {};
-  const view = {stats: {}, refresh, toggle, panel, record, watch,
+  const view = {stats: {}, refresh, toggle, panel, record, watch, used,
     completed: (id, own) => !!(own[id] || lessons[id])};
+
+  // もう一方の版をこのブラウザで使ったことがあるか（同期の欄を出すかどうかに使う）。
+  function used() {
+    try { return [peerKey, lessonKey].some(key=>localStorage.getItem(key) !== null); }
+    catch { return false; }
+  }
 
   function valid(row) {
     return row && Number.isSafeInteger(row.a) && row.a > 0 &&
@@ -102,6 +108,8 @@ function createProgressView(legacy, data) {
   }
 
   function panel(grade) {
+    // 旧版を使ったことのない人には、版の違いの説明を出さない。
+    if (!legacy && !used()) return '';
     const questions = common.filter(q=>q.grade===grade);
     const n = questions.filter(q=>peer[q.id]).length;
     const status = failed ? 'ほかの版の記録を読み込めません' :

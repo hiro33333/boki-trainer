@@ -488,7 +488,7 @@
             ${ids.map((id,i)=>`<div class="chapter-line"><div><b>${catName(g,id)}</b> <small>正解 ${stats[i].mastered}/${stats[i].total}</small>${tutLinksHtml(g,id)}</div>
             <div><button class="btn ghost small" data-act="points" data-arg="${id}">要点</button> <button class="btn small" data-act="practice" data-arg="${id}">練習</button></div></div>`).join('')}</details>`;
         }).join('')}
-      </section><p class="muted edition">2026年度向けの学習版です。2027年4月からの試験範囲の変更には未対応です。</p>
+      </section><p class="muted edition">2026年度の試験範囲に合わせた問題です。2027年4月からの試験範囲の変更には未対応です。</p>
     </div>`;
   }
   function wordList(query) {
@@ -2225,7 +2225,7 @@
   function recentSheets(g) {
     const items=QUESTIONS.filter(q=>q.grade===g && data.stats[q.id]?.sheet).sort((a,b)=>data.stats[b.id].t-data.stats[a.id].t);
     if(!items.length) return '';
-    return `<div class="card"><h3>総合問題の直近の記録（新版）</h3>${items.map(sheetSummary).join('')}</div>`;
+    return `<div class="card"><h3>総合問題の直近の記録${progress.used() ? '（新版）' : ''}</h3>${items.map(sheetSummary).join('')}</div>`;
   }
   function viewHistory() {
     const g = state.grade;
@@ -2247,7 +2247,95 @@
         ${hist.length ? `<table class="simple"><tr><th>日時</th><th>得点</th><th>正解</th><th>所要時間</th></tr>${hist.map((h) => `<tr><td>${d(h.date)}<br>${h.mock?'総合演習':'小問'}</td><td class="num ${h.score >= 70 ? 'pass-t' : ''}">${h.score}点</td><td class="num">${h.correct}/${h.total}</td><td class="num">${Math.floor(h.sec / 60)}分${h.sec % 60}秒</td></tr>`).join('')}</table>` : '<p class="muted">まだ受けていません。</p>'}
       </div>
 
-      <div class="center"><button class="link danger" data-act="reset">新版の学習記録を両方の級から消去する</button></div>`;
+      <div class="card backup">
+        <h3>記録のバックアップ</h3>
+        <p class="muted">学習記録はこのブラウザの中だけに保存しています。ブラウザのデータを消したときや機種を変えたときに備えて、ときどきファイルに書き出しておくと安心です。書き出したファイルを別のブラウザや端末で読み込むと、記録を移せます。</p>
+        <div class="btn-row"><button class="btn ghost small" data-act="backupSave">ファイルに書き出す</button><button class="btn ghost small" data-act="backupLoad">ファイルから読み込む</button></div>
+      </div>
+
+      <div class="center"><button class="link danger" data-act="reset">学習記録を両方の級から消去する</button></div>`;
+  }
+
+  // ---------- 記録のバックアップ ----------
+  // このアプリの記録（study.v2.* と旧版の boki.*）だけを扱う。同じサイトのほかのデータには触れない。
+  // 旧版の端末間同期のトークン（boki.gist）は秘密の情報なので、書き出しにも読み込みにも含めない。
+  const BACKUP_FORMAT = 'boki-trainer-backup';
+  const isBackupKey = (k) => /^(study\.v2\.|boki\.)/.test(k) && k !== 'boki.gist';
+  function backupKeys() {
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (isBackupKey(k)) keys.push(k); }
+    return keys.sort();
+  }
+  function backupText() {
+    const saved = {};
+    for (const k of backupKeys()) saved[k] = localStorage.getItem(k);
+    return JSON.stringify({ format: BACKUP_FORMAT, version: 1, savedAt: new Date().toISOString(), data: saved });
+  }
+  function downloadFile(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+  function backupSave() {
+    let text;
+    try { text = backupText(); }
+    catch { ask('記録を読み出せませんでした。ブラウザでこのサイトのデータ保存を許可してください。', '閉じる', null); return; }
+    const d = new Date(), pad = (n) => String(n).padStart(2, '0');
+    const name = `boki-trainer-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.json`;
+    const blob = new Blob([text], { type: 'application/json' });
+    // iPhone・iPad では共有シートの「"ファイル"に保存」で保存するのが確実。
+    const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const file = apple && typeof File === 'function' ? new File([blob], name, { type: 'application/json' }) : null;
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file] }).catch((e) => { if (e?.name !== 'AbortError') downloadFile(blob, name); });
+      return;
+    }
+    downloadFile(blob, name);
+  }
+  function parseBackup(text) {
+    const b = JSON.parse(text);
+    if (!b || b.format !== BACKUP_FORMAT || !b.data || typeof b.data !== 'object' || Array.isArray(b.data)) throw Error('format');
+    const entries = Object.entries(b.data);
+    for (const [k, v] of entries) {
+      if (!isBackupKey(k) || typeof v !== 'string') throw Error('key ' + k);
+      JSON.parse(v);
+    }
+    return { savedAt: new Date(b.savedAt), entries };
+  }
+  function restoreBackup(text) {
+    let b;
+    try { b = parseBackup(text); }
+    catch { ask('このファイルは簿記トレーナーの記録として読み込めません。「成績」の画面の「ファイルに書き出す」で保存したファイルを選んでください。', '閉じる', null); return; }
+    const t = b.savedAt, when = isNaN(t) ? '' : `${t.getFullYear()}年${t.getMonth() + 1}月${t.getDate()}日 ${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}に書き出した`;
+    ask(`${when}記録を読み込みます。このブラウザの今の記録は、ファイルの内容に置き換わります。よろしいですか？`, '読み込む').then((y) => {
+      if (!y) return;
+      let before = [];
+      try {
+        before = backupKeys().map((k) => [k, localStorage.getItem(k)]);
+        before.forEach(([k]) => localStorage.removeItem(k));
+        b.entries.forEach(([k, v]) => localStorage.setItem(k, v));
+      } catch {
+        // 容量不足などで途中まで書いた場合は、読み込む前の記録に戻す。
+        try { backupKeys().forEach((k) => localStorage.removeItem(k)); before.forEach(([k, v]) => localStorage.setItem(k, v)); } catch { /* 戻せない */ }
+        ask('記録を保存できませんでした。ブラウザの空き容量やデータ保存の設定を確認してください。', '閉じる', null);
+        return;
+      }
+      location.reload();
+    });
+  }
+  function backupLoad() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.addEventListener('change', () => {
+      const f = input.files && input.files[0];
+      if (!f) return;
+      if (f.size > 5e6) { ask('ファイルが大きすぎます。「成績」の画面の「ファイルに書き出す」で保存したファイルを選んでください。', '閉じる', null); return; }
+      f.text().then(restoreBackup, () => ask('ファイルを読み込めませんでした。', '閉じる', null));
+    });
+    input.click();
   }
   // ---------- 確認ダイアログ（alert/confirm は埋め込み表示で使えないため自前） ----------
   let modalDone = null;
@@ -2475,8 +2563,10 @@
         break;
       }
       case 'abort': ask('テストを中断しますか？（解答は記録されません）', '中断する').then((y) => { if (y && session && session.kind === 'test') { session = null; go('home'); } }); break;
+      case 'backupSave': backupSave(); break;
+      case 'backupLoad': backupLoad(); break;
       case 'reset':
-        ask('新版の両方の級の成績・復習リスト・テスト履歴・レッスンの記録を消去します。元の版の記録は残ります。よろしいですか？', '消去する').then((y) => {
+        ask(`両方の級の成績・復習リスト・テスト履歴・レッスンの記録を消去します。${progress.used() ? '旧版の記録は残ります。' : ''}書き出したファイルがなければ、消した記録は元に戻せません。よろしいですか？`, '消去する').then((y) => {
           if (!y) return;
           Object.keys(tutDone).forEach(k => delete tutDone[k]);
           Object.keys(resume).forEach(k => delete resume[k]);

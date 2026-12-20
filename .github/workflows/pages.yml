@@ -1,0 +1,56 @@
+# main に push すると、アプリに必要なファイルだけを GitHub Pages に公開する。
+# 動画の制作ファイル（video/）、テスト、README などは公開しない。
+# 公開するファイルを増やしたら、下の「公開するファイルだけを集める」に足すこと。
+name: GitHub Pages に公開
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 公開するファイルだけを集める
+        run: |
+          mkdir -p _site/legacy
+          cp index.html terms.html privacy.html manifest.webmanifest sw.js shop.svg _site/
+          cp -r css js icons _site/
+          cp -r legacy/index.html legacy/css legacy/js _site/legacy/
+          # オフライン用の保存をコミットごとに入れ替える
+          sed -i "s/const BUILD = 'dev';/const BUILD = '${GITHUB_SHA::7}';/" _site/sw.js
+          grep -q "const BUILD = '${GITHUB_SHA::7}';" _site/sw.js
+
+      - name: ページが読み込むファイルがそろっているか確かめる
+        run: |
+          for page in _site/index.html _site/terms.html _site/privacy.html _site/legacy/index.html; do
+            dir=$(dirname "$page")
+            grep -oE '(href|src)="[^"#]+"' "$page" | sed -E 's/^(href|src)="//; s/"$//; s/\?.*$//' \
+              | grep -vE '^([a-z]+:|//)' | while read -r f; do
+                [ -e "$dir/$f" ] || { echo "::error::$page が読み込む $f が公開物にありません"; exit 1; }
+              done
+          done
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v5

@@ -3,34 +3,54 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>簿記トレーナー｜学習版</title>
+  <title>簿記トレーナー｜日商簿記3級・2級の練習</title>
+  <meta name="description" content="日商簿記3級・2級の仕訳や決算の問題を、レッスンと解説つきで練習できる学習アプリです。登録不要で、スマホでもパソコンでも使えます。">
   <meta name="theme-color" content="#135c58">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="簿記トレーナー">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="簿記トレーナー｜日商簿記3級・2級の練習">
+  <meta property="og:description" content="日商簿記3級・2級の仕訳や決算の問題を、レッスンと解説つきで練習できる学習アプリです。">
+  <meta property="og:url" content="https://hiro33333.github.io/boki-trainer/">
+  <meta property="og:image" content="https://hiro33333.github.io/boki-trainer/icons/icon-512.png">
+  <meta name="twitter:card" content="summary">
   <link rel="stylesheet" href="css/style.css?v=tabs1">
   <link rel="stylesheet" href="css/study.css?v=sides1">
   <link rel="stylesheet" href="css/lesson.css?v=tc1">
   <link rel="stylesheet" href="css/sides-guide.css?v=1">
   <link rel="stylesheet" href="css/sheet-guide.css?v=fold1">
   <link rel="stylesheet" href="css/progress.css?v=1">
+  <link rel="stylesheet" href="css/site.css?v=1">
 </head>
 <body>
   <header class="site-header">
     <div class="inner">
       <button type="button" id="logo" class="logo"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#115c57"/><path d="M6 8q5-1 9 2v15q-4-3-9-2ZM26 8q-5-1-9 2v15q4-3 9-2Z" fill="#fff"/><path fill="#ffbf55" d="M21 6h4v11l-2-2-2 2Z"/></svg>簿記トレーナー</button>
       <span class="sub">日商簿記 3級・2級</span>
-      <a class="original" href="legacy/index.html" target="_blank" rel="noopener">元の版を開く ↗</a>
     </div>
   </header>
   <main id="app" class="inner"></main>
-  <footer class="site-footer inner" id="sync-note">学習記録はこのブラウザに保存します。旧版との進捗の同期は「分野別に学習」で設定できます。</footer>
+  <footer class="site-footer inner">
+    <p id="sync-note">学習記録はこのブラウザの中に保存します。「成績」の画面から、記録をファイルに書き出せます。</p>
+    <p>日本商工会議所とは関係のない、非公式の学習アプリです。</p>
+    <nav class="footer-links" aria-label="このアプリについて">
+      <a href="terms.html">利用規約</a>
+      <a href="privacy.html">プライバシーポリシー</a>
+      <a href="legacy/index.html" target="_blank" rel="noopener">旧版</a>
+    </nav>
+  </footer>
 
   <script src="js/data.js?v=shipping1"></script>
   <script src="js/tutorial.js?v=balance1"></script>
   <script src="js/study.js?v=shipping1"></script>
   <script src="js/accounts.js?v=shipping1"></script>
   <script src="js/sheets.js?v=cost1"></script>
-  <script src="js/progress.js?v=1"></script>
+  <script src="js/progress.js?v=used1"></script>
   <script src="js/sides-guide.js?v=expense1"></script>
   <script src="js/sheet-guide.js?v=steps1"></script>
-  <script src="js/app.js?v=shipping1"></script>
+  <script src="js/app.js?v=backup1"></script>
+  <script src="js/pwa.js?v=1"></script>
 </body>
 </html>
