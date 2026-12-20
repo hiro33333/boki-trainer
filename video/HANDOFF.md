@@ -1,6 +1,6 @@
 # 簿記学習動画：資料の場所（GPT-Astra 向け）
 
-このフォルダ（`C:\Users\summe\Desktop\claude\簿記アプリ\video\`）では、簿記の初学者向けの動画を作っている。
+このフォルダ（デスクトップの `claude\簿記アプリ\video\`）では、簿記の初学者向けの動画を作っている。
 HTMLで図解アニメーションを作り、1コマずつ撮影して MP4 にする仕組み。第1回「借方・貸方のしくみと歴史」は Claude が作った。第2回「勘定科目は丸暗記しない」の Claude 版は `episodes/02-accounts/` にあり、完成した動画は `out/02-accounts/narration/video.mp4`（約4分36秒）。
 以下のパスは、すべてこのフォルダから見た相対パス。
 
@@ -67,7 +67,7 @@ node tools/thumb.mjs episodes/<回>/thumb.html t1,t2,t3  # out/<回>/thumbs/*.pn
 
 - **VOICEVOX エンジン**：`127.0.0.1:50021` で起動しておく。止まっていたら、次のコマンドで起動する。
   ```
-  C:\Users\summe\AppData\Local\Microsoft\WinGet\Packages\HiroshibaKazuyuki.VOICEVOX.CPU_Microsoft.Winget.Source_8wekyb3d8bbwe\VOICEVOX\vv-engine\run.exe --host 127.0.0.1 --port 50021
+  %LOCALAPPDATA%\Microsoft\WinGet\Packages\HiroshibaKazuyuki.VOICEVOX.CPU_Microsoft.Winget.Source_8wekyb3d8bbwe\VOICEVOX\vv-engine\run.exe --host 127.0.0.1 --port 50021
   ```
 - **Microsoft Edge**：playwright-core から使う。`node_modules/` に導入済み。
 - **ffmpeg**：PATH に入っている。

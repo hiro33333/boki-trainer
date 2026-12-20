@@ -1,7 +1,7 @@
 簿記の初学者向け動画シリーズの第2回「勘定科目は丸暗記しない」を作ってください。具体例を用いつつ、アニメーションや図解でわかりやすく説明した動画にしてください。
 
 ■ 作業場所と進め方
-- 作業フォルダは C:\Users\summe\Desktop\claude\簿記アプリ\video\ です。
+- 作業フォルダは、デスクトップの claude\簿記アプリ\video\ です。
 - 最初に HANDOFF.md と PLAN.md を読んでください。作り方（VOICEVOX → tools/voice.py → tools/render.mjs）と、守ること（他の回を上書きしない、コミットしない、アプリ本体を変えない）が書いてあります。
 - 台本は episodes/02-accounts/narration.json です（全文を下に貼ります）。このフォルダは Claude 版の作業場所なので、episodes/02-accounts-gpt/ にコピーして作ってください。出力は out/02-accounts-gpt/ に分かれます。
 - 画面（index.html）はまだありません。第1回の episodes/01-sides/index.html と lib/ の仕組みを参考に、新しく作ってください。
