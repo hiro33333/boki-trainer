@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<title>パン屋の帳簿　四国めたんの簿記入門</title>
+<link rel="stylesheet" href="./paper.css">
+<style>
+html,body{width:auto;height:auto;overflow:visible}
+.thumb{width:1280px;height:720px;position:relative;overflow:hidden;font-family:var(--display)}
+.badge{position:absolute;top:32px;left:57px;display:flex;align-items:center;gap:21px;font-size:40px;font-weight:900;letter-spacing:.03em;line-height:1.25}
+.badge .pic{width:136px}
+.thumb h1{position:absolute;top:140px;left:51px;font:900 110px/1.16 var(--display);letter-spacing:-.04em;margin:0;white-space:nowrap}
+.thumb h1 b{color:var(--cr-strong);font:inherit;font-size:153px;letter-spacing:-.04em}
+.thumb .mark{margin-left:18px}
+.thumb h1 .big{font-size:140px}
+.thumb .teacher{right:23px;bottom:101px;width:458px}
+.thumb .teacher:before{background:#ffdb74;bottom:-8px;right:-25px;width:99%}
+.thumb .teacher img{filter:drop-shadow(4px 0 white) drop-shadow(-4px 0 white) drop-shadow(0 4px white) drop-shadow(0 -4px white)}
+.thumb .foot{height:117px;position:absolute;bottom:0;left:0;width:100%;display:flex;align-items:center;justify-content:center;background:var(--ink);color:white;font-size:57px;font-weight:900;letter-spacing:.05em;border-top:7px solid var(--gold)}
+.foot em{color:#ffda78;font-style:normal}
+.miniEntry{position:absolute;width:678px;left:65px;top:469px;display:grid;grid-template-columns:1fr 1fr;text-align:center;border-block:4px solid var(--ink);background:#fffef8;color:var(--ink);font:900 38px/1.27 var(--display)}
+.miniEntry>div:nth-child(even){border-left:4px solid var(--ink)}
+.miniEntry>div:nth-child(n+3){font-size:42px;line-height:1.39}
+.miniEntry small{font-size:.78em}
+.call{position:absolute;right:54px;top:43px;max-width:450px;font-size:42px;font-weight:900;line-height:1.2;background:white;padding:14px 32px 18px;border:5px solid var(--ink);color:var(--ink);box-shadow:6px 6px 0 var(--ink)}
+.call:after{content:'';position:absolute;right:62px;bottom:-20px;background:white;transform:rotate(45deg);width:29px;height:29px;border-right:5px solid var(--ink);border-bottom:5px solid var(--ink)}
+#saleCover{background-color:#193b43;color:white;background-image:repeating-linear-gradient(#f8eecd14 0px 2px,transparent 2px 52px)}
+#saleCover h1{font-size:79px;top:147px;left:53px}
+#saleCover .which{display:flex;font:900 106px/1.28 var(--display);gap:12px;margin-top:25px;align-items:center}
+#saleCover .which b{display:inline-block;color:white;font-size:inherit;line-height:1.3;padding:0 20px 8px;background:#117968;margin:0}
+#saleCover .which b+b{background:#3964b0}
+#saleCover .foot{background:#fff9ed;color:var(--ink)}
+#saleCover .foot em{color:#b93b29}
+#saleCover .badge .pic{width:112px}
+#saleCover .call{border-color:#f4b946;box-shadow:none}
+#saleCover .call:after{border-color:#f4b946}
+#repay h1{font-size:89px;top:150px;line-height:1.27}
+#repay h1 b{font-size:113px;margin:0;color:#b33b2a}
+#repay .options{position:absolute;top:458px;left:59px;font-size:61px;display:flex;gap:40px}
+#repay .options span{padding:7px 24px 10px;border-block:5px solid;font-weight:900}
+</style>
+<body>
+<section class="thumb paper" id="cover">
+  <div class="badge" data-icon="shop">パン屋の帳簿で学ぶ簿記</div>
+  <h1>借りたのに、<br>なぜ<span class="mark"><b>貸方</b></span><span class="big">？</span></h1>
+  <div class="miniEntry">
+    <div class="debit">借方</div><div class="credit">貸方</div>
+    <div>現金 <small>800万円</small></div><div>借入金 <small>800万円</small></div>
+  </div>
+  <div class="call">取引相手に注目！</div>
+  <div class="foot"><em>借方・貸方</em>のしくみと歴史</div>
+</section>
+<section class="thumb" id="saleCover">
+  <div class="badge" data-icon="bread">パン屋の帳簿で学ぶ簿記</div>
+  <h1>パンを売っただけで<br><span class="which"><b>借方</b>・<b>貸方</b>？</span></h1>
+  <div class="miniEntry"><div class="debit">左</div><div class="credit">右</div><div>現金</div><div>売上</div></div>
+  <div class="call">現金に注目！</div>
+  <div class="foot"><em>左右の決め方</em>を図で解説</div>
+</section>
+<section class="thumb paper" id="repay">
+  <div class="badge" data-icon="shop">パン屋の帳簿で学ぶ簿記</div>
+  <h1>お金を返したら<br><b>借入金</b>はどっち？</h1>
+  <div class="options"><span class="debit">左　借方</span><span class="credit">右　貸方</span></div>
+  <div class="call">仕訳クイズ！</div>
+  <div class="foot"><em>借りたときの仕訳</em>と比べてみよう</div>
+</section>
+<script src="art.js"></script>
+<script>
+for(const thumb of document.querySelectorAll('.thumb')){
+ const tag=thumb.querySelector('.badge');
+ tag.insertAdjacentHTML('afterbegin',pic(tag.dataset.icon));
+ thumb.querySelector('.foot').insertAdjacentHTML('beforebegin','<div class="teacher"><img src="img/metan_blouse_e.png" alt="四国めたん"></div>');
+}
+</script>
+</body></html>
